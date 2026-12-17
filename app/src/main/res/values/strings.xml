@@ -1,0 +1,472 @@
+<resources>
+    <string name="app_name">GenericDoc</string>
+
+    <!-- Navegación -->
+    <string name="nav_documents">Documentos</string>
+    <string name="nav_scan">Escanear</string>
+    <string name="nav_settings">Ajustes</string>
+
+    <!-- Enums de tema y exportación -->
+    <string name="theme_light">Claro</string>
+    <string name="theme_dark">Oscuro</string>
+    <string name="theme_system">Sistema</string>
+
+    <string name="page_size_a4">A4</string>
+    <string name="page_size_a5">A5</string>
+    <string name="page_size_letter">Carta</string>
+    <string name="page_size_legal">Legal</string>
+
+    <string name="format_pdf">PDF</string>
+    <string name="format_jpeg">JPEG</string>
+    <string name="format_png">PNG</string>
+
+    <string name="capture_quality_max">Máxima</string>
+    <string name="capture_quality_12mp">12 MP</string>
+    <string name="capture_quality_8mp">8 MP</string>
+
+    <string name="compression_light">Ligera</string>
+    <string name="compression_light_desc">Archivos muy pequeños para compartir</string>
+    <string name="compression_balanced">Equilibrada</string>
+    <string name="compression_balanced_desc">Recomendada para uso diario</string>
+    <string name="compression_high">Alta calidad</string>
+    <string name="compression_high_desc">Máximo detalle de texto y gráficos</string>
+
+    <string name="filter_original">Original</string>
+    <string name="filter_enhanced">Mejorado</string>
+    <string name="filter_grayscale">Grises</string>
+    <string name="filter_bw">Blanco y negro</string>
+
+    <!-- Consejos y avisos de cámara -->
+    <string name="camera_fixed_tip">Busca buena luz, evita sombras y apoya la hoja sobre un fondo liso y oscuro</string>
+    <string name="quality_low_light">Poca luz: acerca una lámpara o busca un lugar más iluminado</string>
+    <string name="quality_shadow">Hay sombras sobre la hoja: cambia el ángulo de la luz</string>
+    <string name="quality_blurry">Mantén firme el móvil para evitar imagen borrosa</string>
+    <string name="quality_no_doc">Acerca el documento y busca un fondo liso</string>
+    <string name="camera_turn_on_light">Enciende la luz</string>
+    <string name="camera_torch_on_cd">Apagar linterna</string>
+    <string name="camera_torch_off_cd">Encender linterna</string>
+    <string name="camera_cycle_theme_cd">Cambiar tema: %1$s</string>
+    <string name="camera_auto_capture_on">Captura automática activada</string>
+    <string name="camera_auto_capture_steady">Mantén firme: capturando…</string>
+    <string name="camera_batch_pages">Páginas en el lote: %1$d</string>
+    <string name="camera_pick_gallery">Importar foto desde galería</string>
+    <string name="camera_permission_title">Se necesita acceso a la cámara</string>
+    <string name="camera_permission_body">Usamos la cámara solo para capturar documentos en tu teléfono. También puedes importar una foto desde galería.</string>
+
+    <!-- Acciones generales -->
+    <string name="action_capture">Capturar página</string>
+    <string name="action_continue_batch">Continuar (%1$d)</string>
+    <string name="action_auto_crop">Recorte auto</string>
+    <string name="action_rotate">Girar</string>
+    <string name="action_done">Listo</string>
+    <string name="action_scan_more">Escanear otra</string>
+    <string name="action_save_pdf">Guardar como PDF</string>
+    <string name="action_save_phone">Guardar en el teléfono</string>
+    <string name="action_share">Compartir</string>
+    <string name="action_grant_camera">Permitir cámara</string>
+    <string name="action_help">Ayuda</string>
+    <string name="action_tools">Herramientas</string>
+    <string name="action_close">Cerrar</string>
+    <string name="action_save">Guardar</string>
+    <string name="action_delete">Eliminar</string>
+    <string name="action_rename">Renombrar</string>
+    <string name="privacy_local_only">Todo se procesa en tu teléfono</string>
+
+    <!-- Biblioteca / Documentos -->
+    <string name="library_empty_title">Tu primera hoja empieza aquí</string>
+    <string name="library_empty_subtitle">Escanea un papel y se guarda solo en tu teléfono. Sin cuentas ni internet.</string>
+    <string name="library_empty_primary_cta">Escanear mi primer documento</string>
+    <string name="library_empty_secondary_cta">Ver cómo se hace</string>
+    <string name="library_greeting">Todo guardado en tu teléfono</string>
+    <string name="library_title">Tus documentos</string>
+    <string name="library_search_hint">Buscar por título o texto reconocido</string>
+    <string name="library_search_cd">Buscar</string>
+    <string name="library_clear_search_cd">Limpiar búsqueda</string>
+    <string name="library_selected_count">%1$d seleccionado(s)</string>
+    <string name="library_scan_card_title">Escanear documento</string>
+    <string name="library_scan_card_subtitle">Cámara o foto de galería</string>
+    <string name="library_tools_card_subtitle">12 utilidades PDF</string>
+    <string name="library_merge_card_title">Combinar</string>
+    <string name="library_merge_card_subtitle">Unir varios PDF</string>
+    <string name="library_draft_title">Continuar donde lo dejaste</string>
+    <string name="library_draft_pages">%1$d página(s) en borrador</string>
+    <string name="library_draft_discard">Descartar</string>
+    <string name="library_draft_resume">Retomar</string>
+    <string name="library_first_save_title">Primer documento guardado</string>
+    <string name="library_first_save_body">Ya puedes buscarlo por su texto o compartirlo cuando quieras.</string>
+    <string name="library_empty_search_title">Sin coincidencias en texto o título</string>
+    <string name="library_empty_search_body">Prueba otra palabra del documento o limpia la búsqueda.</string>
+    <string name="library_clear_search_button">Limpiar búsqueda</string>
+    <string name="library_load_more">Cargar más resultados</string>
+    <string name="library_confirm_delete_title">Confirmar eliminación</string>
+    <string name="library_confirm_delete_body">Se eliminarán %1$d documento(s) y sus imágenes locales de forma permanente.</string>
+    <string name="library_rename_title">Renombrar documento</string>
+    <string name="library_rename_label">Nuevo nombre</string>
+    <string name="library_doc_meta">%1$s · %2$d pág. · %3$s</string>
+    <string name="library_thumb_cd">Miniatura de %1$s</string>
+    <string name="library_doc_cd">Documento</string>
+    <string name="library_selected_cd">Seleccionado</string>
+
+    <!-- Edición y Vista Previa -->
+    <string name="edit_title_page">Editar página %1$d/%2$d</string>
+    <string name="edit_no_pages">No hay páginas capturadas.</string>
+    <string name="edit_brightness_value">Brillo: %1$d%%</string>
+    <string name="edit_contrast_value">Contraste: %1$d%%</string>
+    <string name="edit_brightness">Brillo</string>
+    <string name="edit_contrast">Contraste</string>
+    <string name="edit_sign">Firmar</string>
+    <string name="edit_watermark">Marca de agua</string>
+    <string name="edit_watermark_label">Texto de marca de agua</string>
+    <string name="edit_watermark_remove">Quitar</string>
+    <string name="edit_watermark_apply">Aplicar marca</string>
+    <string name="edit_signature_prompt">Dibuja tu firma en el recuadro:</string>
+    <string name="edit_signature_clear">Limpiar</string>
+    <string name="edit_signature_apply">Aplicar firma</string>
+    <string name="page_chip_short">Pág. %1$d</string>
+    <string name="page_number_only">%1$d</string>
+
+    <string name="preview_title_pages">Vista previa (%1$d pág.)</string>
+    <string name="preview_filter_title">Filtro de imagen</string>
+    <string name="preview_online_missing_url">Configura primero una URL HTTPS en Ajustes -> Conexión. No hay servidor por defecto.</string>
+    <string name="preview_online_confirm_body">Se enviará solo esta página (%1$dx%2$d px, sin metadatos EXIF) por HTTPS a: %3$s</string>
+    <string name="preview_online_send_page">Enviar página</string>
+    <string name="preview_online_enhance_button">Mejorar en línea (solo esta página)</string>
+
+    <!-- Guardar y compartir -->
+    <string name="save_title">Guardar y compartir</string>
+    <string name="save_doc_name_label">Nombre del documento</string>
+    <string name="save_output_format">Formato de salida</string>
+    <string name="save_file_compression">Compresión del archivo</string>
+    <string name="save_estimated_size">Tamaño estimado (%1$d pág.): %2$s</string>
+    <string name="save_page_size">Tamaño de hoja</string>
+    <string name="save_searchable_ocr">Texto buscable (OCR)</string>
+    <string name="save_ocr_unavailable">OCR no disponible; el PDF se guardará sin texto buscable.</string>
+
+    <!-- Recuperación ante fallos -->
+    <string name="crash_title">La app se cerró</string>
+    <string name="crash_body">Ocurrió un fallo inesperado en la sesión anterior. El informe se guardó únicamente en tu teléfono (sin enviar nada por internet). Puedes copiar el informe o continuar a tus documentos.</string>
+    <string name="crash_copied">Informe copiado al portapapeles.</string>
+    <string name="crash_copy_button">Copiar informe</string>
+    <string name="crash_continue_button">Continuar a Documentos</string>
+    <string name="crash_icon_cd">Aviso de cierre inesperado</string>
+
+    <!-- Idiomas OCR -->
+    <string name="ocr_langs_included_info">Español e inglés incluidos</string>
+    <string name="ocr_missing_models">Faltan modelos de idioma OCR (%1$s). Puedes guardar el PDF sin texto buscable.</string>
+    <string name="ocr_init_failed">No se pudo inicializar OCR (%1$s). El PDF se guardará sin texto buscable.</string>
+    <string name="ocr_image_unavailable">Imagen no disponible para OCR (%1$s).</string>
+    <string name="ocr_completed">OCR completado (%1$s, %2$d palabras)</string>
+    <string name="ocr_runtime_error">OCR no disponible (%1$s). Puedes continuar sin texto buscable.</string>
+    <string name="ocr_health_missing">Faltan eng.traineddata o spa.traineddata en %1$s</string>
+    <string name="ocr_health_ok">Tesseract init(%1$s) correcto en %2$s</string>
+    <string name="ocr_health_false">Tesseract init(%1$s) devolvió false en %2$s</string>
+    <string name="ocr_health_error">Error inicializando Tesseract: %1$s</string>
+
+    <!-- Tutorial paso a paso -->
+    <string name="tutorial_welcome_title">Escanea un papel en 4 pasos</string>
+    <string name="tutorial_welcome_subtitle">Sin cuentas ni internet. Solo sigue estos pasos sencillos.</string>
+    <string name="tutorial_start">Empezar</string>
+    <string name="tutorial_not_now">Ahora no</string>
+    <string name="tutorial_skip">Omitir</string>
+    <string name="tutorial_back">Atrás</string>
+    <string name="tutorial_next">Siguiente</string>
+    <string name="tutorial_finish">Terminar</string>
+    <string name="tutorial_practice_sample">Practicar con un documento de ejemplo</string>
+    <string name="tutorial_listen_step">Escuchar este paso</string>
+    <string name="tutorial_step_counter">Paso %1$d de 4</string>
+
+    <string name="tutorial_step1_title">Prepara la hoja</string>
+    <string name="tutorial_step1_body">Pon el papel sobre una mesa lisa. Mejor si la mesa es oscura. Busca buena luz y evita tu sombra sobre la hoja.</string>
+    <string name="tutorial_step2_title">Apunta y captura</string>
+    <string name="tutorial_step2_body">Apunta con el móvil y toca el botón grande. Cuando aparezca el cuadro violeta alrededor del papel, mantén firme y toca el botón. Si aparece un aviso ámbar, cambia de posición o enciende más luz.</string>
+    <string name="tutorial_step3_title">Revisa el recorte</string>
+    <string name="tutorial_step3_body">Revisa el recorte. Si el borde no es exacto, arrastra las esquinas con el dedo. Después toca Listo.</string>
+    <string name="tutorial_step4_title">Guarda o comparte</string>
+    <string name="tutorial_step4_body">Guarda o comparte. Elige PDF, toca Guardar en el teléfono o Compartir. Tus documentos quedan en la pestaña Documentos.</string>
+
+    <!-- Consejos contextuales (una línea) -->
+    <string name="tip_camera_once">Apunta a la hoja y toca el botón grande cuando veas el marco.</string>
+    <string name="tip_edit_once">Arrastra las esquinas si hace falta ajustar el borde y toca Listo.</string>
+    <string name="tip_save_once">Elige el nombre y toca Guardar en el teléfono o Compartir.</string>
+    <string name="tip_close_cd">Cerrar consejo</string>
+
+    <!-- Ajustes -->
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_section_appearance">APARIENCIA</string>
+    <string name="settings_section_saving">AL GUARDAR</string>
+    <string name="settings_section_more">MÁS</string>
+    <string name="settings_theme">Tema</string>
+    <string name="settings_capture_quality">Calidad de captura</string>
+    <string name="settings_actual_resolution">Resolución real obtenida: %1$s</string>
+    <string name="settings_open_camera_measure">abre la cámara para medir el sensor</string>
+    <string name="settings_auto_capture">Captura automática</string>
+    <string name="settings_auto_capture_desc">Captura sola tras 1,5 s estable con el marco detectado.</string>
+    <string name="settings_default_format">Formato por defecto</string>
+    <string name="settings_default_page_size">Tamaño de hoja</string>
+    <string name="settings_pdf_compression">Compresión del PDF</string>
+    <string name="settings_pdf_compression_detail">%1$s (lado máx. %2$d px, calidad JPEG %3$d%%)</string>
+    <string name="settings_resolution_info">Más resolución da más definición, pero el PDF pesa más. Menos resolución lo hace más ligero. Tú decides y puedes cambiarlo cuando quieras.</string>
+    <string name="settings_resolution_info_cd">Información sobre resolución y tamaño</string>
+    <string name="settings_searchable_ocr">Texto buscable (OCR)</string>
+    <string name="settings_view_tutorial">Ver tutorial</string>
+    <string name="settings_view_tutorial_subtitle">Guía paso a paso en pantalla y por voz</string>
+    <string name="settings_connection_title">Conexión</string>
+    <string name="settings_connection_offline_badge">Offline</string>
+    <string name="settings_connection_on_badge">Activa</string>
+    <string name="settings_connection_off_badge">Apagada</string>
+    <string name="settings_connection_fdroid_info">Compilación offline activa (F-Droid): sin permiso INTERNET, sin clases de red, sin telemetría ni Google Play Services.</string>
+    <string name="settings_connection_active">Conexión activa</string>
+    <string name="settings_enhance_online_title">Mejorar en línea</string>
+    <string name="settings_enhance_online_subtitle">Opcional, apagado por defecto.</string>
+    <string name="settings_enhance_online_notice">Si lo activas, la app usará internet solo cuando pulses Mejorar en línea sobre una página.</string>
+    <string name="settings_enhance_url_label">URL HTTPS propia para mejorar página (sin servidor por defecto)</string>
+    <string name="settings_advanced_section">Avanzado</string>
+    <string name="settings_stamp_toggle">Sello de GenericDoc en el PDF</string>
+    <string name="settings_stamp_description">Añade un pequeño sello con QR (%1$s) en la última página para que más gente conozca la app. Puedes desactivarlo.</string>
+
+    <!-- Herramientas PDF -->
+    <string name="pdf_tools_title">Herramientas PDF</string>
+    <string name="pdf_tools_subtitle">Todas gratis y sin conexión. Nunca sobrescriben el archivo original.</string>
+    <string name="pdf_tools_basic_notice">Resultado básico: puede necesitar correcciones</string>
+    <string name="pdf_tools_password_warning">Si olvidas la contraseña no se podrá recuperar el PDF.</string>
+    <string name="pdf_tools_pick_from_library">Elegir de Documentos</string>
+    <string name="pdf_tools_pick_from_device">Elegir archivo PDF del teléfono</string>
+    <string name="pdf_tools_cancel">Cancelar</string>
+    <string name="pdf_tools_loaded_banner">PDF cargado: %1$s (%2$d pág.)</string>
+    <string name="pdf_tools_select_multi">Selecciona 2 o más PDF</string>
+    <string name="pdf_tools_source_pdf">Archivo PDF de origen</string>
+    <string name="pdf_tools_primary_info">%1$s · %2$d pág. · %3$s</string>
+    <string name="pdf_tools_no_saved_docs">No tienes documentos guardados aún.</string>
+    <string name="pdf_tools_doc_meta">%1$d pág. · %2$s</string>
+
+    <string name="pdf_tool_pdf_to_images_title">PDF a imágenes</string>
+    <string name="pdf_tool_pdf_to_images_sub">Guarda cada página como PNG o JPEG.</string>
+    <string name="pdf_tool_pdf_to_long_title">PDF a imagen larga</string>
+    <string name="pdf_tool_pdf_to_long_sub">Une las páginas en una sola imagen vertical.</string>
+    <string name="pdf_tool_merge_title">Unir archivos PDF</string>
+    <string name="pdf_tool_merge_sub">Combina varios PDF en el orden que elijas.</string>
+    <string name="pdf_tool_extract_title">Extraer páginas</string>
+    <string name="pdf_tool_extract_sub">Crea un nuevo PDF con solo las páginas elegidas.</string>
+    <string name="pdf_tool_reorder_title">Reordenar páginas</string>
+    <string name="pdf_tool_reorder_sub">Cambia el orden de las páginas con Subir y Bajar.</string>
+    <string name="pdf_tool_compress_title">Comprimir PDF</string>
+    <string name="pdf_tool_compress_sub">Reduce el peso eligiendo el nivel de calidad.</string>
+    <string name="pdf_tool_protect_title">Proteger con contraseña</string>
+    <string name="pdf_tool_protect_sub">Cifra el PDF con contraseña local (AES).</string>
+    <string name="pdf_tool_sign_title">Firmar PDF existente</string>
+    <string name="pdf_tool_sign_sub">Dibuja y coloca tu firma manteniendo el texto buscable.</string>
+    <string name="pdf_tool_watermark_title">Añadir marca de agua</string>
+    <string name="pdf_tool_watermark_sub">Añade texto o firma semitransparente a las páginas.</string>
+    <string name="pdf_tool_docx_title">Convertir a Word (.docx)</string>
+    <string name="pdf_tool_docx_sub">Extrae el texto (o aplica OCR) a un archivo Word editable.</string>
+    <string name="pdf_tool_pptx_title">Convertir a PowerPoint (.pptx)</string>
+    <string name="pdf_tool_pptx_sub">Crea una diapositiva por cada página del PDF.</string>
+    <string name="pdf_tool_xlsx_title">Convertir a Excel (.xlsx)</string>
+    <string name="pdf_tool_xlsx_sub">Convierte líneas y columnas detectadas en hoja de cálculo.</string>
+
+    <string name="pdf_tools_img_format">Formato de imagen</string>
+    <string name="pdf_tools_dpi">Resolución (DPI)</string>
+    <string name="pdf_tools_long_hint">Las páginas se unen en vertical. Si supera el límite de memoria se divide en partes.</string>
+    <string name="pdf_tools_merge_order">Orden de los archivos (%1$d)</string>
+    <string name="pdf_tools_merge_item_name">%1$d. %2$s</string>
+    <string name="pdf_tools_pages_short">%1$d pág.</string>
+    <string name="pdf_tools_move_up">Subir</string>
+    <string name="pdf_tools_move_down">Bajar</string>
+    <string name="pdf_tools_remove">Quitar</string>
+    <string name="pdf_tools_pages_range_label">Páginas (ej.: 1-3, 5)</string>
+    <string name="pdf_tools_reorder_hint">Mueve las páginas con Subir o Bajar</string>
+    <string name="pdf_tools_reorder_pos">Posición %1$d (Pág. %2$d)</string>
+    <string name="pdf_tools_compression_level">Nivel de compresión</string>
+    <string name="pdf_tools_compression_detail">%1$s (%2$d px · %3$d%%)</string>
+    <string name="pdf_tools_password_label">Contraseña</string>
+    <string name="pdf_tools_password_confirm_label">Repetir contraseña</string>
+    <string name="pdf_tools_page_to_sign">Página a firmar</string>
+    <string name="pdf_tools_drag_signature">Arrastra para colocar la firma en la página</string>
+    <string name="pdf_tools_signature_size">Tamaño de la firma</string>
+    <string name="pdf_tools_watermark_text_tab">Texto</string>
+    <string name="pdf_tools_watermark_sig_tab">Firma</string>
+    <string name="pdf_tools_watermark_label">Texto de marca de agua</string>
+    <string name="pdf_tools_watermark_position">Posición</string>
+    <string name="pdf_tools_watermark_opacity">Opacidad: %1$d%%</string>
+    <string name="pdf_tools_watermark_all_pages">Aplicar a todas las páginas</string>
+    <string name="pdf_tools_draw_signature">Dibuja tu firma</string>
+    <string name="pdf_tools_clear_signature">Limpiar firma</string>
+    <string name="pdf_tools_page_cd">Página %1$d</string>
+    <string name="pdf_tools_selected_cd">Seleccionada</string>
+    <string name="pdf_tools_sign_preview_cd">Vista previa de página a firmar</string>
+
+    <string name="watermark_pos_center">Centro</string>
+    <string name="watermark_pos_tl">Arriba izq.</string>
+    <string name="watermark_pos_tr">Arriba der.</string>
+    <string name="watermark_pos_bl">Abajo izq.</string>
+    <string name="watermark_pos_br">Abajo der.</string>
+    <string name="tool_img_png">PNG</string>
+    <string name="tool_img_jpeg">JPEG</string>
+    <string name="tool_dpi_150">150 DPI</string>
+    <string name="tool_dpi_220">220 DPI</string>
+    <string name="tool_dpi_300">300 DPI</string>
+
+    <!-- Mensajes de ViewModels y motores -->
+    <string name="vm_not_enough_dpi">No disponible</string>
+    <string name="vm_default_doc_title">Documento</string>
+    <string name="vm_share_doc_chooser">Compartir documento</string>
+    <string name="vm_share_docs_chooser">Compartir documentos</string>
+    <string name="vm_share_file_chooser">Compartir archivo</string>
+    <string name="vm_error_open_pdf">No se pudo leer el PDF (%1$s).</string>
+    <string name="vm_error_load_doc">No se pudo abrir el documento (%1$s).</string>
+    <string name="vm_error_load_multi_pdf">No se pudieron cargar los PDF (%1$s).</string>
+    <string name="vm_op_cancelled">Operación cancelada.</string>
+    <string name="vm_op_starting">Iniciando…</string>
+    <string name="vm_err_merge_two">Selecciona al menos 2 archivos PDF para unir.</string>
+    <string name="vm_prog_merging">Uniendo %1$d archivos PDF…</string>
+    <string name="vm_done_merged">PDF unido guardado (%1$s).</string>
+    <string name="vm_err_pick_pdf">Selecciona un PDF primero.</string>
+    <string name="vm_done_images">Se generaron %1$d imagen(es) %2$s.</string>
+    <string name="vm_done_long_image">Imagen larga guardada (%1$d archivo(s)).</string>
+    <string name="vm_err_pick_page">Elige al menos una página para extraer.</string>
+    <string name="vm_prog_extracting">Extrayendo %1$d página(s)…</string>
+    <string name="vm_done_extracted">Extraídas %1$d página(s) en un nuevo PDF.</string>
+    <string name="vm_prog_reordering">Reordenando %1$d página(s)…</string>
+    <string name="vm_done_reordered">PDF reordenado guardado en Documentos.</string>
+    <string name="vm_done_compressed">Antes: %1$s · Después: %2$s</string>
+    <string name="vm_err_password_blank">Escribe una contraseña.</string>
+    <string name="vm_err_password_mismatch">Las dos contraseñas no coinciden.</string>
+    <string name="vm_prog_encrypting">Cifrando PDF con AES…</string>
+    <string name="vm_done_protected">PDF cifrado guardado. El original no fue modificado.</string>
+    <string name="vm_err_draw_signature">Dibuja tu firma antes de aplicar.</string>
+    <string name="vm_prog_signing">Aplicando firma sobre la página %1$d…</string>
+    <string name="vm_done_signed">PDF firmado conservando la capa de texto original.</string>
+    <string name="vm_prog_watermark">Añadiendo marca de agua…</string>
+    <string name="vm_done_watermark">Marca de agua añadida en %1$d página(s).</string>
+    <string name="vm_done_docx">Documento Word (.docx) generado (%1$s).</string>
+    <string name="vm_done_pptx">Presentación (.pptx) generada con %1$d diapositiva(s).</string>
+    <string name="vm_done_xlsx">Hoja Excel (.xlsx) generada (%1$s).</string>
+    <string name="vm_online_disabled">Las funciones en línea están desactivadas.</string>
+    <string name="vm_online_bad_url">Configura una URL HTTPS válida en Ajustes primero.</string>
+    <string name="vm_online_sending">Enviando página (sin EXIF)…</string>
+    <string name="vm_online_no_image">No hay imagen válida para enviar.</string>
+    <string name="vm_online_http_error">El servidor respondió con error HTTP %1$d. Se conserva tu copia local.</string>
+    <string name="vm_online_empty_response">El servidor devolvió una respuesta vacía. Se conserva tu copia local.</string>
+    <string name="vm_online_success">Página mejorada en línea correctamente.</string>
+    <string name="vm_online_timeout">Tiempo de espera agotado. Se conserva tu resultado local sin cambios.</string>
+    <string name="vm_online_no_network">Sin conexión a internet. Se conserva tu resultado local.</string>
+    <string name="vm_online_network_unavailable">red no disponible</string>
+    <string name="vm_online_io_error">Error de conexión (%1$s). Se conserva tu resultado local.</string>
+    <string name="vm_online_https_only">Solo se permiten direcciones HTTPS seguras.</string>
+    <string name="vm_online_bad_image">La respuesta del servidor no contiene una imagen válida. Se conserva la copia local.</string>
+    <string name="vm_online_cancelled">Petición cancelada. Se conserva tu página local.</string>
+    <string name="vm_online_failed">No se pudo mejorar en línea. Se conserva el resultado local.</string>
+    <string name="vm_offline_blocked">Compilación offline sin permiso INTERNET. Se conserva el procesado local con OpenCV.</string>
+    <string name="vm_export_need_page">Escanea al menos una página primero.</string>
+    <string name="vm_export_preparing">Preparando páginas y capa OCR…</string>
+    <string name="vm_export_ocr_progress">Reconociendo texto página %1$d/%2$d…</string>
+    <string name="vm_export_building">Generando archivo final…</string>
+    <string name="vm_export_shared">Compartido (%1$d KB)</string>
+    <string name="vm_export_failed">Error exportando documento</string>
+    <string name="vm_rename_updated">Nombre actualizado</string>
+    <string name="vm_deleted_count">Eliminados %1$d documento(s)</string>
+    <string name="vm_share_failed">No se pudieron compartir los documentos.</string>
+    <string name="vm_err_sample_load">No se pudo cargar el documento de ejemplo.</string>
+    <string name="vm_err_sample_open">No se pudo abrir el ejemplo (%1$s).</string>
+    <string name="vm_err_pick_image">No se pudo abrir la imagen seleccionada.</string>
+    <string name="vm_err_load_photo">No se pudo cargar la foto (%1$s).</string>
+    <string name="vm_err_process_capture">No se pudo procesar la captura (%1$s).</string>
+    <string name="vm_err_process_page">No se pudo procesar la página (%1$s).</string>
+    <string name="vm_err_apply_filter">Error aplicando filtro (%1$s).</string>
+    <string name="vm_err_open_page">No se pudo abrir la página %1$d.</string>
+    <string name="vm_err_no_valid_pages">El documento no contiene páginas válidas.</string>
+    <string name="vm_err_generic_op">No se pudo completar (%1$s).</string>
+    <string name="vm_init_engines_error">Error preparando motores locales: %1$s</string>
+    <string name="vm_spike_running">Comprobando OpenCV, Tesseract (spa+eng) y PdfBox…</string>
+    <string name="vm_spike_decode_fail">No se pudo decodificar assets/sample_doc.png</string>
+    <string name="vm_spike_ok">OpenCV, Tesseract (%1$d palabras, %2$s) y PdfBox OK.</string>
+    <string name="vm_spike_partial">OpenCV y PdfBox listos. %1$s</string>
+    <string name="vm_spike_error">Error en diagnóstico: %1$s</string>
+    <string name="save_estimated_size_badge">Tamaño estimado del archivo</string>
+
+    <!-- Descripciones de accesibilidad -->
+    <string name="cd_scanner_badge">Icono de documento escaneado de GenericDoc</string>
+    <string name="cd_spike_preview">Vista previa del documento procesado</string>
+    <string name="cd_camera_preview">Vista previa de la cámara para escanear documentos</string>
+    <string name="cd_edit_canvas">Documento con cuatro esquinas ajustables para recorte</string>
+    <string name="cd_preview_image">Vista previa de la página con el filtro seleccionado</string>
+    <string name="cd_back">Volver a la pantalla anterior</string>
+    <string name="cd_tutorial_step1">Ilustración de una hoja clara sobre una mesa oscura bien iluminada</string>
+    <string name="cd_tutorial_step2">Ilustración de un teléfono apuntando al papel con marco violeta y botón grande</string>
+    <string name="cd_tutorial_step3">Ilustración de las cuatro esquinas ajustables alrededor de la hoja</string>
+    <string name="cd_tutorial_step4">Ilustración de archivo PDF guardado y botón de compartir</string>
+    <string name="action_retry">Reintentar</string>
+    <string name="action_dismiss">Cerrar</string>
+    <string name="edit_processing_page">Procesando página…</string>
+
+    <!-- Visor de documentos guardados -->
+    <string name="action_open">Abrir</string>
+    <string name="action_edit">Editar</string>
+    <string name="viewer_page_indicator">Página %1$d de %2$d</string>
+    <string name="viewer_loading">Cargando documento…</string>
+    <string name="viewer_missing_file_title">Archivo no disponible</string>
+    <string name="viewer_missing_file_body">No se encontró el archivo original ni páginas guardadas de este documento.</string>
+    <string name="viewer_encrypted_title">PDF protegido con contraseña</string>
+    <string name="viewer_encrypted_body">Este archivo PDF está cifrado y no se puede mostrar ni editar sin desbloquearlo.</string>
+    <string name="viewer_error_title">No se pudo abrir el documento</string>
+    <string name="viewer_share_cd">Compartir documento</string>
+    <string name="viewer_edit_cd">Editar documento</string>
+    <string name="viewer_page_cd">Página %1$d de %2$d</string>
+
+    <!-- Edición de documentos escaneados -->
+    <string name="action_save_changes">Guardar cambios</string>
+    <string name="action_discard">Descartar</string>
+    <string name="action_keep_editing">Seguir editando</string>
+    <string name="action_delete_page">Eliminar página</string>
+    <string name="action_move_left_cd">Mover página a la izquierda</string>
+    <string name="action_move_right_cd">Mover página a la derecha</string>
+    <string name="action_delete_page_cd">Eliminar página actual</string>
+    <string name="action_import_gallery">Importar de galería</string>
+    <string name="action_adjust_page">Ajustar página</string>
+    <string name="edit_draft_conflict_title">Borrador pendiente</string>
+    <string name="edit_draft_conflict_body">Tienes un escaneo pendiente sin guardar. Si editas este documento ahora, se descartará ese borrador.</string>
+    <string name="edit_draft_conflict_confirm">Descartar borrador y editar</string>
+    <string name="edit_discard_changes_title">¿Descartar cambios?</string>
+    <string name="edit_discard_changes_body">Si sales ahora, los cambios sin guardar se perderán y el documento guardado no se modificará.</string>
+    <string name="edit_delete_page_title">¿Eliminar esta página?</string>
+    <string name="edit_delete_page_body">Se quitará la página %1$d del lote actual.</string>
+    <string name="save_edit_downloads_notice">Al guardar cambios se creará un archivo nuevo en Descargas; el archivo anterior seguirá ahí.</string>
+    <string name="vm_err_edit_no_pages">Este documento no tiene páginas editables guardadas.</string>
+
+    <!-- Editor de PDF guardado -->
+    <string name="pdf_editor_title">Editar PDF</string>
+    <string name="pdf_editor_save_downloads">Guardar copia en Descargas</string>
+    <string name="pdf_editor_downloads_saved">Copia guardada en %1$s</string>
+    <string name="pdf_editor_downloads_notice">Al guardar se actualiza el PDF en la app. Usa «Guardar copia en Descargas» si quieres exportar una copia.</string>
+    <string name="pdf_editor_selected_count">%1$d seleccionada(s)</string>
+    <string name="pdf_editor_select_hint">Toca las páginas para seleccionarlas</string>
+    <string name="pdf_editor_add_pages">Agregar páginas</string>
+    <string name="pdf_editor_add_from_pdf">Desde otro PDF</string>
+    <string name="pdf_editor_add_from_images">Desde imágenes</string>
+    <string name="pdf_editor_add_from_scan">Escaneo nuevo</string>
+    <string name="pdf_editor_pick_pdf_source_title">¿De dónde importar el PDF?</string>
+    <string name="pdf_editor_pick_device_pdf">Archivos del dispositivo</string>
+    <string name="pdf_editor_pick_library_pdf">Documentos en Biblioteca</string>
+    <string name="pdf_editor_duplicate">Duplicar</string>
+    <string name="pdf_editor_range_title">¿Qué páginas importar?</string>
+    <string name="pdf_editor_range_body">El PDF «%1$s» tiene %2$d páginas. Escribe números o rangos (ej. 1-3, 5).</string>
+    <string name="pdf_editor_range_error">Indica al menos una página válida entre 1 y %1$d.</string>
+    <string name="pdf_editor_import">Importar</string>
+    <string name="pdf_editor_encrypted_import">El PDF seleccionado está protegido con contraseña y no se puede importar.</string>
+    <string name="pdf_editor_min_one_page">El PDF debe conservar al menos una página.</string>
+    <string name="pdf_editor_delete_selected_title">¿Eliminar páginas seleccionadas?</string>
+    <string name="pdf_editor_delete_selected_body">Se quitarán %1$d página(s) del PDF actual.</string>
+    <string name="pdf_editor_saving">Guardando PDF…</string>
+    <string name="pdf_editor_importing">Importando páginas…</string>
+    <string name="pdf_editor_page_number">Pág. %1$d</string>
+    <string name="pdf_editor_page_selected_cd">Página %1$d seleccionada</string>
+    <string name="pdf_editor_page_unselected_cd">Página %1$d</string>
+    <string name="action_add_to_pdf">Agregar al PDF</string>
+    <string name="scan_start_discard_edit_title">Documento en edición</string>
+    <string name="scan_start_discard_edit_body">Tienes cambios sin guardar en un documento en edición. ¿Descartar?</string>
+    <string name="viewer_legacy_tool_notice">Este documento se guardó antes de la actualización y solo conserva una vista previa de la primera página. El archivo completo está en Descargas/GenericDoc.</string>
+    <string name="viewer_legacy_share_unavailable">Este documento solo conserva una vista previa; el archivo completo está en Descargas/GenericDoc.</string>
+    <string name="library_share_legacy_skipped_only">No se puede compartir desde aquí porque el archivo completo está en Descargas/GenericDoc.</string>
+    <string name="library_share_legacy_skipped_partial">Se omitió %1$d documento(s) antiguo(s); su archivo completo está en Descargas/GenericDoc.</string>
+    <string name="pdf_editor_metadata_sync_error">Se guardó el PDF, pero falló actualizar sus datos en la Biblioteca: %1$s</string>
+</resources>

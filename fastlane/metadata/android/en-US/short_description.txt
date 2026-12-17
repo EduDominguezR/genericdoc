@@ -1,0 +1,1 @@
+Offline open-source document scanner with local OCR and searchable PDF export.

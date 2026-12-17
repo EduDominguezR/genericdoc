@@ -1,0 +1,13 @@
+GenericDoc es un escáner de documentos gratuito, de código abierto (GPL-3.0) y 100% sin conexión.
+
+Características principales:
+- Sin permiso INTERNET, sin cuentas, sin nube y sin anuncios.
+- Tutorial paso a paso claro para cualquier persona, con práctica guiada con un documento de ejemplo.
+- Detección automática de bordes y corrección de perspectiva con OpenCV optimizada en memoria.
+- Avisos de calidad en tiempo real (poca luz, sombras, desenfoque) sin bloquear la captura.
+- Edición intuitiva con recorte manual de cuatro esquinas, rotación, brillo, contraste, firma y marca de agua.
+- Filtros Original, Mejorado, Grises y Blanco y negro.
+- Reconocimiento de texto offline en español e inglés incluidos sin descargas adicionales.
+- Exportación a PDF buscable (A4, A5, Carta, Legal), JPEG y PNG mediante PdfBox-Android.
+- Herramientas PDF integradas y sin conexión: convertir a imágenes o imagen larga, unir, extraer, reordenar, comprimir, proteger con contraseña, firmar, marca de agua y exportar a Word, PowerPoint y Excel.
+- Biblioteca local persistente con búsqueda sobre el texto reconocido y accesibilidad TalkBack.

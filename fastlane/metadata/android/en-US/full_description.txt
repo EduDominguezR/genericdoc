@@ -1,0 +1,13 @@
+GenericDoc is a 100% free, open-source (GPL-3.0), completely offline Android document scanner.
+
+Key features:
+- Zero network access (no INTERNET permission), no accounts, no cloud, and no ads.
+- Senior-friendly 4-step guided tutorial with interactive sample practice and optional offline voice reading.
+- Automatic document edge detection and memory-safe perspective correction powered by OpenCV.
+- Non-blocking real-time quality hints for low light, shadows, and blur.
+- Easy editing with draggable four-corner crop, rotation, brightness, contrast, signature pad, and watermark.
+- Image presets: Original, Enhanced, Grayscale, and Black & White.
+- Offline OCR with bundled Spanish and English models ready out of the box.
+- Searchable PDF generation (A4, A5, Letter, Legal), JPEG, and PNG export via PdfBox-Android.
+- 12 built-in offline PDF tools: PDF to images or long image, merge, extract, reorder, compress, password protect, sign, watermark, and basic Word/PowerPoint/Excel export.
+- Local document library with full-text OCR search and accessible TalkBack support.

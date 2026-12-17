@@ -1,0 +1,1 @@
+Escáner de documentos offline con OCR y PDF buscable, sin nube ni anuncios.

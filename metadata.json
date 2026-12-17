@@ -1,0 +1,6 @@
+{
+  "name": "GenericDoc",
+  "description": "Escáner de documentos 100% offline y open source (GPL-3.0) con OpenCV, Tesseract y PdfBox-Android.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

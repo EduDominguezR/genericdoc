@@ -1,9 +1,15 @@
 package com.genericdoc.app.ui.navigation
 
 import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Folder
@@ -11,8 +17,11 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -39,6 +50,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.genericdoc.app.BuildConfig
 import com.genericdoc.app.R
+import com.genericdoc.app.online.UpdateCheckOutcome
 import com.genericdoc.app.pdftools.PdfToolType
 import com.genericdoc.app.pdftools.PdfToolsScreen
 import com.genericdoc.app.pdftools.PdfToolsViewModel
@@ -48,6 +60,7 @@ import com.genericdoc.app.ui.scan.EditScreen
 import com.genericdoc.app.ui.scan.PreviewScreen
 import com.genericdoc.app.ui.scan.SaveShareScreen
 import com.genericdoc.app.ui.scan.ScanViewModel
+import com.genericdoc.app.ui.scan.UpdateUiState
 import com.genericdoc.app.ui.settings.SettingsScreen
 import com.genericdoc.app.ui.spike.DebugSpikeProvider
 import com.genericdoc.app.ui.theme.ThemeMode
@@ -141,6 +154,7 @@ fun GenericDocNavHost(
         viewModel = viewModel,
         pdfToolsViewModel = pdfToolsViewModel,
         tutorialLaunchState = tutorialLaunchState,
+        isOnlineModeEffective = scanState.isOnlineModeEffective,
         pendingIncomingPdfUri = pendingIncomingPdfUri,
         onClearIncomingPdfUri = onClearIncomingPdfUri,
         pendingOpenSpike = pendingOpenSpike,
@@ -213,6 +227,139 @@ fun GenericDocNavHost(
             }
         )
     }
+    if (scanState.isOnlineModeEffective) {
+        scanState.update.availableUpdate?.let { update ->
+            UpdateAvailableDialog(
+                update = update,
+                updateState = scanState.update,
+                onDownloadApk = viewModel::downloadAvailableUpdate,
+                onCancelDownload = viewModel::cancelUpdateDownload,
+                onShareApk = viewModel::shareDownloadedUpdateApk,
+                onOpenUrl = viewModel::openUpdateExternalUrl,
+                onDismiss = viewModel::dismissUpdateDialog
+            )
+        }
+    }
+}
+
+@Composable
+private fun UpdateAvailableDialog(
+    update: UpdateCheckOutcome.UpdateAvailable,
+    updateState: UpdateUiState,
+    onDownloadApk: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onShareApk: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(stringResource(R.string.update_available_title, update.release.tagName))
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (update.release.notes.isNotBlank()) {
+                    Text(
+                        text = update.release.notes,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+                if (update.compatibleApkAvailable && update.asset != null) {
+                    Text(
+                        text = stringResource(R.string.update_available_file, update.asset.name),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    update.expectedSha256?.let { sha ->
+                        Text(
+                            text = stringResource(R.string.update_available_sha256, sha),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    if (updateState.isDownloading) {
+                        val progress = updateState.downloadProgress
+                        if (progress != null) {
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("update_download_progress")
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("update_download_progress")
+                            )
+                        }
+                    }
+                    updateState.statusMessage?.takeIf { it.isNotBlank() }?.let { msg ->
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                } else {
+                    Text(
+                        text = stringResource(R.string.update_no_compatible_apk),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            when {
+                updateState.isDownloading -> {
+                    OutlinedButton(
+                        onClick = onCancelDownload,
+                        modifier = Modifier.testTag("update_download_cancel_button")
+                    ) {
+                        Text(stringResource(R.string.pdf_tools_cancel))
+                    }
+                }
+                updateState.downloadedApkPath != null -> {
+                    Button(
+                        onClick = onShareApk,
+                        modifier = Modifier.testTag("update_share_apk_button")
+                    ) {
+                        Text(stringResource(R.string.update_share_apk_action))
+                    }
+                }
+                update.compatibleApkAvailable && update.asset != null -> {
+                    Button(
+                        onClick = onDownloadApk,
+                        modifier = Modifier.testTag("update_download_button")
+                    ) {
+                        Text(stringResource(R.string.update_download_action))
+                    }
+                }
+                else -> {
+                    Button(
+                        onClick = { onOpenUrl(update.release.htmlUrl) },
+                        modifier = Modifier.testTag("update_open_releases_button")
+                    ) {
+                        Text(stringResource(R.string.update_open_releases_action))
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("update_dismiss_button")
+            ) {
+                Text(stringResource(R.string.action_close))
+            }
+        }
+    )
 }
 
 @Composable
@@ -222,6 +369,7 @@ private fun LaunchNavigationEffects(
     viewModel: ScanViewModel,
     pdfToolsViewModel: PdfToolsViewModel,
     tutorialLaunchState: Pair<Boolean, Boolean>,
+    isOnlineModeEffective: Boolean,
     pendingIncomingPdfUri: Uri?,
     onClearIncomingPdfUri: () -> Unit,
     pendingOpenSpike: Boolean,
@@ -289,6 +437,11 @@ private fun LaunchNavigationEffects(
             }
         }
     }
+    LaunchedEffect(tutorialLaunchState.first, isOnlineModeEffective) {
+        if (tutorialLaunchState.first && isOnlineModeEffective) {
+            viewModel.maybeCheckUpdatesOnStartup()
+        }
+    }
 }
 
 private fun NavGraphBuilder.registerPrimaryRoutes(
@@ -331,7 +484,10 @@ private fun NavGraphBuilder.registerPrimaryRoutes(
             },
             onDiscardDraft = viewModel::discardPendingDraft,
             onDismissCelebration = viewModel::dismissFirstSaveCelebration,
-            onClearStatusMessage = viewModel::clearLibraryStatusMessage
+            onClearStatusMessage = viewModel::clearLibraryStatusMessage,
+            appMode = state.settings.appMode,
+            onlineFlavorSupported = state.onlineFlavorSupported,
+            onSelectAppMode = viewModel::setAppMode
         )
     }
 
@@ -349,7 +505,11 @@ private fun NavGraphBuilder.registerPrimaryRoutes(
             onToggleOnlineEnabled = viewModel::setOnlineEnabled,
             onCustomEnhanceUrlChange = viewModel::setCustomEnhanceUrl,
             onToggleGenericDocStamp = viewModel::setGenericDocStampEnabled,
-            onOpenTutorial = { navController.navigate(Routes.TUTORIAL) { launchSingleTop = true } }
+            onOpenTutorial = { navController.navigate(Routes.TUTORIAL) { launchSingleTop = true } },
+            onSelectAppMode = viewModel::setAppMode,
+            onToggleAutoCheckUpdates = viewModel::setAutoCheckUpdatesEnabled,
+            onCheckUpdatesNow = { viewModel.checkForUpdates(manual = true) },
+            onCancelUpdateCheck = viewModel::cancelUpdateCheck
         )
     }
 }

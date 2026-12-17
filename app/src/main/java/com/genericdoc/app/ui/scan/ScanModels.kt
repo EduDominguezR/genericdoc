@@ -2,11 +2,13 @@ package com.genericdoc.app.ui.scan
 
 import android.graphics.Bitmap
 import com.genericdoc.app.data.local.DocumentListItem
+import com.genericdoc.app.data.prefs.AppOperationMode
 import com.genericdoc.app.data.prefs.UserSettings
 import com.genericdoc.app.export.ExportFormat
 import com.genericdoc.app.export.PdfPageSize
 import com.genericdoc.app.ocr.OcrPageResult
 import com.genericdoc.app.ocr.TesseractHealthStatus
+import com.genericdoc.app.online.UpdateCheckOutcome
 import com.genericdoc.app.ui.theme.ThemeMode
 import com.genericdoc.app.vision.DocumentQuad
 import com.genericdoc.app.vision.FilterPreset
@@ -96,6 +98,18 @@ data class LibraryUiState(
     val statusMessage: String? = null
 )
 
+data class UpdateUiState(
+    val isChecking: Boolean = false,
+    val isDownloading: Boolean = false,
+    val downloadProgress: Float? = null,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val downloadedApkPath: String? = null,
+    val downloadedDisplayLocation: String? = null,
+    val statusMessage: String? = null,
+    val availableUpdate: UpdateCheckOutcome.UpdateAvailable? = null
+)
+
 data class ScanUiState(
     val settingsLoaded: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -117,10 +131,30 @@ data class ScanUiState(
     val pendingPdfAppendImagePaths: List<String> = emptyList(),
     val spike: SpikeState = SpikeState(),
     val save: SaveUiState = SaveUiState(),
-    val library: LibraryUiState = LibraryUiState()
+    val library: LibraryUiState = LibraryUiState(),
+    val update: UpdateUiState = UpdateUiState()
 ) {
     val activePage: ScannedPage?
         get() = pages.getOrNull(activePageIndex)
+
+    val isOnlineModeEffective: Boolean
+        get() = AppModePolicy.isEffectiveOnline(onlineFlavorSupported, settings.appMode)
+}
+
+object AppModePolicy {
+    fun isEffectiveOnline(onlineFlavorSupported: Boolean, mode: AppOperationMode): Boolean =
+        onlineFlavorSupported && mode == AppOperationMode.ONLINE
+
+    fun canUseRemoteEnhance(
+        onlineFlavorSupported: Boolean,
+        mode: AppOperationMode,
+        onlineEnhanceEnabled: Boolean
+    ): Boolean = isEffectiveOnline(onlineFlavorSupported, mode) && onlineEnhanceEnabled
+
+    fun canUseUpdateService(
+        updateServiceSupported: Boolean,
+        mode: AppOperationMode
+    ): Boolean = updateServiceSupported && mode == AppOperationMode.ONLINE
 }
 
 object ScanBatchOps {

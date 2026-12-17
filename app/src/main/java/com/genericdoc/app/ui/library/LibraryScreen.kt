@@ -52,6 +52,8 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -103,9 +105,11 @@ import androidx.compose.ui.unit.dp
 import com.genericdoc.app.R
 import com.genericdoc.app.data.local.DocumentListItem
 import com.genericdoc.app.data.local.SearchNormalizer
+import com.genericdoc.app.data.prefs.AppOperationMode
 import com.genericdoc.app.ui.components.CenteredRow
 import com.genericdoc.app.ui.components.GradientIconBadge
 import com.genericdoc.app.ui.components.PrimaryGradientButton
+import com.genericdoc.app.ui.components.SegmentedOptionRow
 import com.genericdoc.app.ui.components.SurfaceCard
 import com.genericdoc.app.ui.scan.LibraryUiState
 import com.genericdoc.app.ui.scan.PendingDraftSummary
@@ -139,11 +143,15 @@ fun LibraryScreen(
     onDiscardDraft: () -> Unit,
     onDismissCelebration: () -> Unit,
     onClearStatusMessage: () -> Unit = {},
+    appMode: AppOperationMode = AppOperationMode.OFFLINE,
+    onlineFlavorSupported: Boolean = false,
+    onSelectAppMode: (AppOperationMode) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var pendingDeleteDocs by remember { mutableStateOf<List<DocumentListItem>>(emptyList()) }
     var pendingRenameDoc by remember { mutableStateOf<DocumentListItem?>(null) }
     var renameInput by remember { mutableStateOf("") }
+    var showAppModeDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(state.statusMessage) {
         val msg = state.statusMessage
@@ -164,6 +172,9 @@ fun LibraryScreen(
         if (isTrulyEmpty) {
             EmptyLibraryContent(
                 pendingDraft = state.pendingDraft,
+                appMode = appMode,
+                onlineFlavorSupported = onlineFlavorSupported,
+                onOpenModePicker = { showAppModeDialog = true },
                 onResumeDraft = onResumeDraft,
                 onDiscardDraft = onDiscardDraft,
                 onStartScan = onStartScan,
@@ -173,6 +184,9 @@ fun LibraryScreen(
             LibraryDocumentsList(
                 state = state,
                 selectedDocs = selectedDocs,
+                appMode = appMode,
+                onlineFlavorSupported = onlineFlavorSupported,
+                onOpenModePicker = { showAppModeDialog = true },
                 onSearchChange = onSearchChange,
                 onLoadMoreResults = onLoadMoreResults,
                 onOpenDocument = onOpenDocument,
@@ -204,6 +218,15 @@ fun LibraryScreen(
             onCancelRename = { pendingRenameDoc = null },
             modifier = Modifier.align(Alignment.Center)
         )
+
+        if (showAppModeDialog) {
+            AppModePickerDialog(
+                appMode = appMode,
+                onlineFlavorSupported = onlineFlavorSupported,
+                onSelectMode = onSelectAppMode,
+                onDismiss = { showAppModeDialog = false }
+            )
+        }
 
         SnackbarHost(
             hostState = snackbarHostState,
@@ -257,6 +280,9 @@ private fun LibraryDialogsOverlay(
 @Composable
 private fun EmptyLibraryContent(
     pendingDraft: PendingDraftSummary?,
+    appMode: AppOperationMode,
+    onlineFlavorSupported: Boolean,
+    onOpenModePicker: () -> Unit,
     onResumeDraft: () -> Unit,
     onDiscardDraft: () -> Unit,
     onStartScan: () -> Unit,
@@ -271,6 +297,16 @@ private fun EmptyLibraryContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            AppModePillChip(
+                appMode = appMode,
+                onlineFlavorSupported = onlineFlavorSupported,
+                onClick = onOpenModePicker
+            )
+        }
         AnimatedVisibility(
             visible = pendingDraft != null,
             enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
@@ -334,6 +370,9 @@ private fun EmptyLibraryContent(
 private fun LibraryDocumentsList(
     state: LibraryUiState,
     selectedDocs: List<DocumentListItem>,
+    appMode: AppOperationMode,
+    onlineFlavorSupported: Boolean,
+    onOpenModePicker: () -> Unit,
     onSearchChange: (String) -> Unit,
     onLoadMoreResults: () -> Unit,
     onOpenDocument: (Long, String) -> Unit,
@@ -354,7 +393,13 @@ private fun LibraryDocumentsList(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(key = "header") { LibraryHeaderSection() }
+        item(key = "header") {
+            LibraryHeaderSection(
+                appMode = appMode,
+                onlineFlavorSupported = onlineFlavorSupported,
+                onOpenModePicker = onOpenModePicker
+            )
+        }
         item(key = "celebration") {
             AnimatedVisibility(
                 visible = state.showFirstSaveCelebration,
@@ -424,32 +469,154 @@ private fun LibraryDocumentsList(
 }
 
 @Composable
-private fun LibraryHeaderSection() {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+private fun LibraryHeaderSection(
+    appMode: AppOperationMode,
+    onlineFlavorSupported: Boolean,
+    onOpenModePicker: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = stringResource(R.string.library_greeting),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Text(
+                text = stringResource(R.string.library_title),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.semantics { heading() }
+            )
+        }
+        AppModePillChip(
+            appMode = appMode,
+            onlineFlavorSupported = onlineFlavorSupported,
+            onClick = onOpenModePicker
+        )
+    }
+}
+
+@Composable
+private fun AppModePillChip(
+    appMode: AppOperationMode,
+    onlineFlavorSupported: Boolean,
+    onClick: () -> Unit
+) {
+    val isEffectiveOnline = appMode == AppOperationMode.ONLINE && onlineFlavorSupported
+    val labelRes = when {
+        appMode == AppOperationMode.OFFLINE -> R.string.app_mode_chip_offline
+        onlineFlavorSupported -> R.string.app_mode_chip_online
+        else -> R.string.app_mode_chip_online_unavailable
+    }
+    val containerColor = if (isEffectiveOnline) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+    val contentColor = if (isEffectiveOnline) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = containerColor,
+        contentColor = contentColor,
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick)
+            .testTag("library_app_mode_chip")
+    ) {
+        CenteredRow(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            spacing = 6.dp
         ) {
             Icon(
-                imageVector = Icons.Rounded.Lock,
+                imageVector = if (isEffectiveOnline) Icons.Rounded.Wifi else Icons.Rounded.Lock,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(16.dp)
             )
             Text(
-                text = stringResource(R.string.library_greeting),
+                text = stringResource(labelRes),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
+                fontWeight = FontWeight.SemiBold
             )
         }
-        Text(
-            text = stringResource(R.string.library_title),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.semantics { heading() }
-        )
     }
+}
+
+@Composable
+private fun AppModePickerDialog(
+    appMode: AppOperationMode,
+    onlineFlavorSupported: Boolean,
+    onSelectMode: (AppOperationMode) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val modeLabels = AppOperationMode.entries.associateWith { stringResource(it.labelRes) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.app_mode_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SegmentedOptionRow(
+                    options = AppOperationMode.entries,
+                    selectedOption = appMode,
+                    labelFor = { modeLabels.getValue(it) },
+                    onSelect = onSelectMode,
+                    modifier = Modifier.testTag("library_app_mode_row")
+                )
+                Text(
+                    text = stringResource(
+                        if (appMode == AppOperationMode.OFFLINE) {
+                            R.string.app_mode_offline_desc
+                        } else {
+                            R.string.app_mode_online_desc
+                        }
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (appMode == AppOperationMode.ONLINE && !onlineFlavorSupported) {
+                    SurfaceCard(cornerRadius = 14.dp, containerColor = MaterialTheme.colorScheme.surfaceVariant) {
+                        Text(
+                            text = stringResource(R.string.settings_app_mode_online_fdroid_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("app_mode_dialog_close")
+            ) {
+                Text(stringResource(R.string.action_close))
+            }
+        }
+    )
 }
 
 @Composable

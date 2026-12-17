@@ -453,7 +453,7 @@ private fun PreviewControlsSheet(
                 onSelect = onSelectFilter
             )
 
-            if (state.onlineFlavorSupported && state.settings.onlineEnabled) {
+            if (state.isOnlineModeEffective && state.settings.onlineEnabled) {
                 OnlineEnhanceSection(
                     endpoint = state.settings.customEnhanceUrl.trim(),
                     displayBitmap = displayBitmap,

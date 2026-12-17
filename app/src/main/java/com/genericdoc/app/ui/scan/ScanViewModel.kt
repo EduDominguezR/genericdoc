@@ -11,6 +11,7 @@ import com.genericdoc.app.data.local.AppDatabase
 import com.genericdoc.app.data.local.DocumentListItem
 import com.genericdoc.app.data.local.DocumentRepository
 import com.genericdoc.app.data.local.DraftBatchStore
+import com.genericdoc.app.data.prefs.AppOperationMode
 import com.genericdoc.app.data.prefs.SettingsRepository
 import com.genericdoc.app.export.ExportFormat
 import com.genericdoc.app.export.PdfPageSize
@@ -19,6 +20,7 @@ import com.genericdoc.app.ocr.OcrEngine
 import com.genericdoc.app.ocr.TessdataManager
 import com.genericdoc.app.online.OnlineServices
 import com.genericdoc.app.online.OnlineServicesProvider
+import com.genericdoc.app.online.UpdateService
 import com.genericdoc.app.ui.theme.ThemeMode
 import com.genericdoc.app.vision.CaptureQuality
 import com.genericdoc.app.vision.FilterPreset
@@ -43,6 +45,7 @@ import java.util.concurrent.atomic.AtomicLong
 class ScanViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsRepository = SettingsRepository(application)
     private val onlineServices: OnlineServices = OnlineServicesProvider.create(application)
+    private val updateService: UpdateService = OnlineServicesProvider.createUpdateService(application)
     private val documentRepository = DocumentRepository(
         context = application,
         dao = AppDatabase.getInstance(application).documentDao()
@@ -139,6 +142,13 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
         scope = viewModelScope,
         uiState = _uiState
     )
+    private val updateCoordinator = UpdateCoordinator(
+        app = application,
+        scope = viewModelScope,
+        updateService = updateService,
+        isOtherOnlineActive = { onlineServices.isConnectionActive },
+        uiState = _uiState
+    )
 
     init {
         settingsCoordinator.observeSettings()
@@ -179,6 +189,7 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
         ocrCoordinator.cancelAllBackgroundOcr()
         exportCoordinator.cancelJobs()
         editCoordinator.cancelJobs()
+        updateCoordinator.cancelJobs()
         super.onCleared()
     }
 
@@ -194,13 +205,43 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
     fun setDefaultIncludeOcr(enabled: Boolean) = settingsCoordinator.setDefaultIncludeOcr(enabled)
     fun setCaptureQuality(quality: CaptureQuality) = settingsCoordinator.setCaptureQuality(quality)
     fun setPdfCompression(compression: PdfCompression) = settingsCoordinator.setPdfCompression(compression)
+    fun setAppMode(mode: AppOperationMode) {
+        settingsCoordinator.setAppMode(mode)
+        if (mode == AppOperationMode.OFFLINE) {
+            editCoordinator.cancelOnlineEnhance()
+            updateCoordinator.cancelJobs()
+            _uiState.update {
+                it.copy(
+                    isConnectionActive = false,
+                    isEnhancingOnline = false,
+                    onlineStatusMessage = null,
+                    update = it.update.copy(
+                        isChecking = false,
+                        isDownloading = false,
+                        availableUpdate = null,
+                        statusMessage = null
+                    )
+                )
+            }
+        }
+    }
     fun setOnlineEnabled(enabled: Boolean) = settingsCoordinator.setOnlineEnabled(enabled)
     fun setCustomEnhanceUrl(url: String) = settingsCoordinator.setCustomEnhanceUrl(url)
     fun completeTutorial() = settingsCoordinator.completeTutorial()
     fun dismissContextualTip(screen: String) = settingsCoordinator.dismissContextualTip(screen)
     fun setGenericDocStampEnabled(enabled: Boolean) = settingsCoordinator.setGenericDocStampEnabled(enabled)
     fun setAutoCaptureEnabled(enabled: Boolean) = settingsCoordinator.setAutoCaptureEnabled(enabled)
+    fun setAutoCheckUpdatesEnabled(enabled: Boolean) = settingsCoordinator.setAutoCheckUpdatesEnabled(enabled)
     fun recordActualCameraResolution(width: Int, height: Int) = settingsCoordinator.recordActualCameraResolution(width, height)
+
+    fun maybeCheckUpdatesOnStartup() = updateCoordinator.maybeCheckUpdatesOnStartup()
+    fun checkForUpdates(manual: Boolean = true) = updateCoordinator.checkForUpdates(manual)
+    fun downloadAvailableUpdate() = updateCoordinator.downloadAvailableUpdate()
+    fun cancelUpdateCheck() = updateCoordinator.cancelUpdateCheck()
+    fun cancelUpdateDownload() = updateCoordinator.cancelUpdateDownload()
+    fun shareDownloadedUpdateApk() = updateCoordinator.shareDownloadedUpdateApk()
+    fun dismissUpdateDialog() = updateCoordinator.dismissUpdateDialog()
+    fun openUpdateExternalUrl(url: String) = updateCoordinator.openUpdateExternalUrl(url)
 
     fun resumePendingDraft(onReady: (goToPreview: Boolean) -> Unit) = draftCoordinator.resumePendingDraft(onReady)
     fun discardPendingDraft() = draftCoordinator.discardPendingDraft()

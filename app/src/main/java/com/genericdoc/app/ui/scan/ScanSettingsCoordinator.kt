@@ -1,5 +1,6 @@
 package com.genericdoc.app.ui.scan
 
+import com.genericdoc.app.data.prefs.AppOperationMode
 import com.genericdoc.app.data.prefs.SettingsRepository
 import com.genericdoc.app.export.ExportFormat
 import com.genericdoc.app.export.PdfPageSize
@@ -63,6 +64,10 @@ internal class ScanSettingsCoordinator(
         scope.launch { settingsRepository.setPdfCompression(compression) }
     }
 
+    fun setAppMode(mode: AppOperationMode) {
+        scope.launch { settingsRepository.setAppMode(mode) }
+    }
+
     fun setOnlineEnabled(enabled: Boolean) {
         scope.launch { settingsRepository.setOnlineEnabled(enabled) }
     }
@@ -85,6 +90,10 @@ internal class ScanSettingsCoordinator(
 
     fun setAutoCaptureEnabled(enabled: Boolean) {
         scope.launch { settingsRepository.setAutoCaptureEnabled(enabled) }
+    }
+
+    fun setAutoCheckUpdatesEnabled(enabled: Boolean) {
+        scope.launch { settingsRepository.setAutoCheckUpdatesEnabled(enabled) }
     }
 
     fun recordActualCameraResolution(width: Int, height: Int) {

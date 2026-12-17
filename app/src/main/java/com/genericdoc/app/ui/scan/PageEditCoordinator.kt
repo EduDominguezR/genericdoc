@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
 import com.genericdoc.app.R
+import com.genericdoc.app.data.prefs.AppOperationMode
 import com.genericdoc.app.online.JpegMetadataSanitizer
 import com.genericdoc.app.online.OnlineActionResult
 import com.genericdoc.app.online.OnlineServices
@@ -411,7 +412,15 @@ internal class PageEditCoordinator(
 
     fun enhanceActivePageOnline() {
         val stateSnapshot = uiState.value
-        if (!onlineServices.isOnlineFlavorSupported || !stateSnapshot.settings.onlineEnabled) {
+        if (!onlineServices.isOnlineFlavorSupported) {
+            uiState.update { it.copy(onlineStatusMessage = app.getString(R.string.vm_offline_blocked)) }
+            return
+        }
+        if (stateSnapshot.settings.appMode != AppOperationMode.ONLINE) {
+            uiState.update { it.copy(onlineStatusMessage = app.getString(R.string.vm_online_mode_required)) }
+            return
+        }
+        if (!stateSnapshot.settings.onlineEnabled) {
             uiState.update { it.copy(onlineStatusMessage = app.getString(R.string.vm_online_disabled)) }
             return
         }

@@ -51,9 +51,7 @@ internal fun NavGraphBuilder.registerLibraryRoute(
             },
             onDiscardDraft = viewModel::discardPendingDraft,
             onDismissCelebration = viewModel::dismissFirstSaveCelebration,
-            onClearStatusMessage = viewModel::clearLibraryStatusMessage,
-            appMode = state.settings.appMode,
-            onSelectAppMode = viewModel::setAppMode
+            onClearStatusMessage = viewModel::clearLibraryStatusMessage
         )
     }
 }

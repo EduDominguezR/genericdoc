@@ -89,9 +89,9 @@ internal fun NavGraphBuilder.registerScanRoutes(
             state = state,
             onSelectPage = viewModel::selectActivePage,
             onSelectFilter = viewModel::setFilterPreset,
-            onEnhanceOnlineConfirm = viewModel::enhanceActivePageOnline,
-            onCancelOnlineEnhance = viewModel::cancelOnlineEnhance,
-            onDismissOnlineStatus = viewModel::dismissOnlineStatus,
+            onIntensityChange = viewModel::setFilterIntensity,
+            onApplyFilterToAll = viewModel::applyFilterToAllPages,
+            onGenerateFilterThumbnail = viewModel::generateFilterThumbnail,
             onScanAnother = {
                 if (!navController.popBackStack(Routes.CAMERA, inclusive = false)) {
                     navController.navigate(Routes.CAMERA) { launchSingleTop = true }

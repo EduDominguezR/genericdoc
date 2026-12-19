@@ -1,50 +1,44 @@
 package com.genericdoc.app.net
 
-import com.genericdoc.app.data.prefs.AppOperationMode
+import com.genericdoc.app.online.UpdatePure
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-class OfflineModeException(
-    message: String = "Modo Offline activo: conexión bloqueada."
+class BlockedUpdaterUrlException(
+    message: String = "URL rechazada: solo se permite HTTPS hacia GitHub."
 ) : IOException(message)
 
 /**
- * Puerta central obligatoria para toda petición de red saliente.
+ * Puerta central obligatoria para las peticiones de red del actualizador.
  * Ninguna clase fuera de este paquete puede invocar URL.openConnection().
+ *
+ * Solo permite conexiones HTTPS hacia los hosts autorizados de GitHub Releases
+ * (api.github.com, github.com, objects.githubusercontent.com).
  */
 object NetworkGate {
-    @Volatile
-    private var currentMode: AppOperationMode = AppOperationMode.OFFLINE
+    val ALLOWED_HOSTS: Set<String>
+        get() = UpdatePure.ALLOWED_HOSTS
 
-    @Volatile
-    private var modeReader: (() -> AppOperationMode)? = null
+    fun isAllowedUpdaterUrl(
+        rawUrl: String,
+        allowLocalhostHttpForTest: Boolean = false
+    ): Boolean = UpdatePure.isAllowedHttpsUrl(rawUrl, allowLocalhostHttpForTest)
 
-    fun setMode(mode: AppOperationMode) {
-        currentMode = mode
-    }
-
-    fun getMode(): AppOperationMode = modeReader?.invoke() ?: currentMode
-
-    fun bindModeReader(reader: (() -> AppOperationMode)?) {
-        modeReader = reader
-    }
-
-    fun isOnline(): Boolean = getMode() == AppOperationMode.ONLINE
-
-    fun requireOnline() {
-        if (getMode() != AppOperationMode.ONLINE) {
-            throw OfflineModeException()
+    fun validateUpdaterUrl(
+        url: URL,
+        allowLocalhostHttpForTest: Boolean = false
+    ) {
+        if (!isAllowedUpdaterUrl(url.toExternalForm(), allowLocalhostHttpForTest)) {
+            throw BlockedUpdaterUrlException("URL rechazada: ${url.protocol}://${url.host}")
         }
     }
 
-    fun openConnection(url: URL): HttpURLConnection {
-        requireOnline()
+    fun openConnection(
+        url: URL,
+        allowLocalhostHttpForTest: Boolean = false
+    ): HttpURLConnection {
+        validateUpdaterUrl(url, allowLocalhostHttpForTest)
         return url.openConnection() as HttpURLConnection
-    }
-
-    fun resetForTest() {
-        modeReader = null
-        currentMode = AppOperationMode.OFFLINE
     }
 }

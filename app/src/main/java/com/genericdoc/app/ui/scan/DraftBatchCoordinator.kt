@@ -115,6 +115,7 @@ internal class DraftBatchCoordinator(
                         brightnessOffset = 0f,
                         contrastScale = 1f,
                         filterPreset = FilterPreset.ORIGINAL,
+                        filterIntensity = 100,
                         ocrResult = null
                     )
                 }
@@ -135,7 +136,6 @@ internal class DraftBatchCoordinator(
                         editingDocumentId = docId,
                         hasUnsavedEditChanges = false,
                         uiErrorMessage = null,
-                        onlineStatusMessage = null,
                         library = state.library.copy(pendingDraft = null),
                         save = state.save.copy(
                             documentName = doc.title,
@@ -197,7 +197,8 @@ internal class DraftBatchCoordinator(
                         contrastScale = p.contrastScale,
                         filterPreset = p.filterPreset,
                         signatureStrokes = p.signatureStrokes,
-                        watermarkText = p.watermarkText
+                        watermarkText = p.watermarkText,
+                        filterIntensity = p.filterIntensity
                     )
                 },
                 activePageIndex = snapshot.activePageIndex,
@@ -230,6 +231,7 @@ internal class DraftBatchCoordinator(
             brightnessOffset = p.brightnessOffset,
             contrastScale = p.contrastScale,
             filterPreset = p.filterPreset,
+            filterIntensity = p.filterIntensity,
             signatureStrokes = p.signatureStrokes,
             watermarkText = p.watermarkText
         )

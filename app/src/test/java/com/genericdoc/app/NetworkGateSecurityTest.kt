@@ -1,44 +1,14 @@
 package com.genericdoc.app
 
-import com.genericdoc.app.data.prefs.AppOperationMode
+import com.genericdoc.app.net.BlockedUpdaterUrlException
 import com.genericdoc.app.net.NetworkGate
-import com.genericdoc.app.net.OfflineModeException
-import com.genericdoc.app.online.UpdateAssetInfo
-import com.genericdoc.app.online.UpdateCheckOutcome
-import com.genericdoc.app.online.UpdateDownloadOutcome
-import com.genericdoc.app.online.UpdateService
-import com.genericdoc.app.ui.scan.AppModePolicy
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import org.junit.After
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import java.io.File
 import java.net.URL
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 
 class NetworkGateSecurityTest {
-
-    @Before
-    fun setUp() {
-        NetworkGate.resetForTest()
-    }
-
-    @After
-    fun tearDown() {
-        NetworkGate.resetForTest()
-    }
 
     private fun resolveMainSourceDir(): File {
         val candidates = listOf(File("src/main/java"), File("app/src/main/java"))
@@ -47,7 +17,7 @@ class NetworkGateSecurityTest {
     }
 
     @Test
-    fun `source scan ensures no unapproved network APIs exist outside NetworkGate and approved services`() {
+    fun `source scan ensures no unapproved network APIs exist outside NetworkGate and GitHubUpdateService`() {
         val mainDir = resolveMainSourceDir()
         val violations = mutableListOf<String>()
         val directSocketRegex = Regex(
@@ -59,7 +29,6 @@ class NetworkGateSecurityTest {
         val urlOrConnUsageRegex = Regex("""\b(HttpURLConnection|URL\s*\()""")
         val approvedUrlFiles = setOf(
             "/net/NetworkGate.kt",
-            "/online/HttpOnlineServices.kt",
             "/online/GitHubUpdateService.kt"
         )
 
@@ -91,7 +60,7 @@ class NetworkGateSecurityTest {
     }
 
     @Test
-    fun `source scan ensures outgoing browser ACTION_VIEW intents check NetworkGate`() {
+    fun `source scan ensures outgoing browser ACTION_VIEW intents route through UpdateFlowController`() {
         val mainDir = resolveMainSourceDir()
         val violations = mutableListOf<String>()
         val browserViewRegex = Regex("""Intent\s*\(\s*Intent\.ACTION_VIEW\s*,""")
@@ -100,8 +69,8 @@ class NetworkGateSecurityTest {
             .filter { it.isFile && it.extension == "kt" }
             .forEach { file ->
                 val content = file.readText()
-                if (browserViewRegex.containsMatchIn(content) && !content.contains("NetworkGate.isOnline()")) {
-                    violations.add("${file.name}: outgoing ACTION_VIEW URL intent without NetworkGate.isOnline() guard")
+                if (browserViewRegex.containsMatchIn(content) && !content.contains("UpdateFlowController")) {
+                    violations.add("${file.name}: outgoing ACTION_VIEW URL intent outside UpdateFlowController")
                 }
             }
 
@@ -112,84 +81,60 @@ class NetworkGateSecurityTest {
     }
 
     @Test
-    fun `NetworkGate blocks OFFLINE mode with OfflineModeException and allows ONLINE mode`() {
-        NetworkGate.setMode(AppOperationMode.OFFLINE)
-        assertFalse(NetworkGate.isOnline())
-        var threw = false
-        try {
-            NetworkGate.requireOnline()
-        } catch (_: OfflineModeException) {
-            threw = true
-        }
-        assertTrue(threw)
+    fun `NetworkGate allows only HTTPS GitHub release hosts and rejects others`() {
+        assertTrue(NetworkGate.isAllowedUpdaterUrl("https://api.github.com/repos/EduDominguezR/genericdoc/releases/latest"))
+        assertTrue(NetworkGate.isAllowedUpdaterUrl("https://github.com/EduDominguezR/genericdoc/releases/latest"))
+        assertTrue(NetworkGate.isAllowedUpdaterUrl("https://objects.githubusercontent.com/asset.apk"))
 
-        var openThrew = false
-        try {
-            NetworkGate.openConnection(URL("https://example.org"))
-        } catch (_: OfflineModeException) {
-            openThrew = true
-        }
-        assertTrue(openThrew)
+        assertFalse(NetworkGate.isAllowedUpdaterUrl("http://github.com/EduDominguezR/genericdoc/releases/latest"))
+        assertFalse(NetworkGate.isAllowedUpdaterUrl("https://example.org/file.apk"))
+        assertFalse(NetworkGate.isAllowedUpdaterUrl("https://api.github.com.evil.org/file.apk"))
 
-        NetworkGate.setMode(AppOperationMode.ONLINE)
-        assertTrue(NetworkGate.isOnline())
-        NetworkGate.requireOnline()
+        var threwHttp = false
+        try {
+            NetworkGate.openConnection(URL("http://github.com/EduDominguezR/genericdoc"))
+        } catch (_: BlockedUpdaterUrlException) {
+            threwHttp = true
+        }
+        assertTrue(threwHttp)
+
+        var threwHost = false
+        try {
+            NetworkGate.openConnection(URL("https://example.org/enhance"))
+        } catch (_: BlockedUpdaterUrlException) {
+            threwHost = true
+        }
+        assertTrue(threwHost)
     }
 
     @Test
-    fun `startup check in OFFLINE mode invokes zero service calls`() = runBlocking {
-        val calls = AtomicInteger(0)
-        val fakeService = object : UpdateService {
-            override val isConnectionActive: Boolean = false
-            override suspend fun checkForUpdates(
-                currentVersionName: String,
-                supportedAbis: List<String>
-            ): UpdateCheckOutcome {
-                calls.incrementAndGet()
-                return UpdateCheckOutcome.UpToDate
-            }
-
-            override suspend fun downloadUpdate(
-                asset: UpdateAssetInfo,
-                expectedSha256: String?,
-                destinationDir: File,
-                onProgress: (Long, Long) -> Unit
-            ): UpdateDownloadOutcome {
-                calls.incrementAndGet()
-                return UpdateDownloadOutcome.Failed("unused")
-            }
-        }
-
-        if (AppModePolicy.canUseUpdateService(AppOperationMode.OFFLINE)) {
-            fakeService.checkForUpdates("1.0", listOf("arm64-v8a"))
-        }
-        assertEquals(0, calls.get())
-    }
-
-    @Test
-    fun `switching to OFFLINE cancels active download job cleanly`() = runBlocking {
-        NetworkGate.setMode(AppOperationMode.ONLINE)
-        val cancelled = AtomicBoolean(false)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        var job: Job? = null
-        try {
-            job = scope.launch {
-                try {
-                    NetworkGate.requireOnline()
-                    delay(5_000L)
-                } catch (ce: CancellationException) {
-                    cancelled.set(true)
-                    throw ce
+    fun `source scan ensures no legacy AppOperationMode or online enhance symbols remain`() {
+        val mainDir = resolveMainSourceDir()
+        val forbidden = listOf(
+            "AppOperationMode",
+            "AppModePolicy",
+            "OnlineServices",
+            "HttpOnlineServices",
+            "FirstLaunchModeDialog",
+            "enhanceActivePageOnline",
+            "shouldRunAutoCheck",
+            "AUTO_CHECK_INTERVAL_MS"
+        ).map { it to Regex("""\b$it\b""") }
+        val violations = mutableListOf<String>()
+        mainDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .forEach { file ->
+                val text = file.readText()
+                forbidden.forEach { (symbol, regex) ->
+                    if (regex.containsMatchIn(text)) {
+                        violations.add("${file.name}: contains removed symbol $symbol")
+                    }
                 }
             }
-            delay(50L)
-            NetworkGate.setMode(AppOperationMode.OFFLINE)
-            job.cancel()
-            job.join()
-            assertTrue(cancelled.get())
-            assertFalse(NetworkGate.isOnline())
-        } finally {
-            scope.cancel()
-        }
+        assertTrue(
+            "Legacy mode/online symbols found in main:\n${violations.joinToString("\n")}",
+            violations.isEmpty()
+        )
     }
 }
+

@@ -32,9 +32,9 @@
     <string name="compression_high_desc">Máximo detalle de texto y gráficos</string>
 
     <string name="filter_original">Original</string>
-    <string name="filter_enhanced">Mejorado</string>
-    <string name="filter_grayscale">Grises</string>
-    <string name="filter_bw">Blanco y negro</string>
+    <string name="filter_enhanced">Color mágico</string>
+    <string name="filter_grayscale">Gris limpio</string>
+    <string name="filter_bw">Documento B/N</string>
 
     <!-- Consejos y avisos de cámara -->
     <string name="camera_fixed_tip">Busca buena luz, evita sombras y apoya la hoja sobre un fondo liso y oscuro</string>
@@ -71,6 +71,7 @@
     <string name="action_delete">Eliminar</string>
     <string name="action_rename">Renombrar</string>
     <string name="privacy_local_only">Todo se procesa en tu teléfono</string>
+    <string name="privacy_updates_disclosure">GenericDoc funciona sin conexión. Solo usa Internet, cuando tú lo pides, para buscar e instalar actualizaciones. Si estás con datos móviles, te lo avisamos antes.</string>
 
     <!-- Biblioteca / Documentos -->
     <string name="library_empty_title">Tu primera hoja empieza aquí</string>
@@ -127,10 +128,8 @@
 
     <string name="preview_title_pages">Vista previa (%1$d pág.)</string>
     <string name="preview_filter_title">Filtro de imagen</string>
-    <string name="preview_online_missing_url">Configura primero una URL HTTPS en Ajustes -> Conexión. No hay servidor por defecto.</string>
-    <string name="preview_online_confirm_body">Se enviará solo esta página (%1$dx%2$d px, sin metadatos EXIF) por HTTPS a: %3$s</string>
-    <string name="preview_online_send_page">Enviar página</string>
-    <string name="preview_online_enhance_button">Mejorar en línea (solo esta página)</string>
+    <string name="edit_filter_intensity">Intensidad: %1$d%%</string>
+    <string name="preview_apply_filter_all">Aplicar a todas las páginas</string>
 
     <!-- Guardar y compartir -->
     <string name="save_title">Guardar y compartir</string>
@@ -210,12 +209,6 @@
     <string name="settings_searchable_ocr">Texto buscable (OCR)</string>
     <string name="settings_view_tutorial">Ver tutorial</string>
     <string name="settings_view_tutorial_subtitle">Guía paso a paso en pantalla y por voz</string>
-    <string name="settings_connection_title">Conexión</string>
-    <string name="settings_connection_active">Conexión activa</string>
-    <string name="settings_enhance_online_title">Mejorar en línea</string>
-    <string name="settings_enhance_online_subtitle">Opcional, apagado por defecto.</string>
-    <string name="settings_enhance_online_notice">Si lo activas, la app usará internet solo cuando pulses Mejorar en línea sobre una página.</string>
-    <string name="settings_enhance_url_label">URL HTTPS propia para mejorar página (sin servidor por defecto)</string>
     <string name="settings_advanced_section">Avanzado</string>
     <string name="settings_stamp_toggle">Sello de GenericDoc en el PDF</string>
     <string name="settings_stamp_description">Añade un pequeño sello con QR (%1$s) en la última página para que más gente conozca la app. Puedes desactivarlo.</string>
@@ -337,21 +330,6 @@
     <string name="vm_done_docx">Documento Word (.docx) generado (%1$s).</string>
     <string name="vm_done_pptx">Presentación (.pptx) generada con %1$d diapositiva(s).</string>
     <string name="vm_done_xlsx">Hoja Excel (.xlsx) generada (%1$s).</string>
-    <string name="vm_online_disabled">Las funciones en línea están desactivadas.</string>
-    <string name="vm_online_bad_url">Configura una URL HTTPS válida en Ajustes primero.</string>
-    <string name="vm_online_sending">Enviando página (sin EXIF)…</string>
-    <string name="vm_online_no_image">No hay imagen válida para enviar.</string>
-    <string name="vm_online_http_error">El servidor respondió con error HTTP %1$d. Se conserva tu copia local.</string>
-    <string name="vm_online_empty_response">El servidor devolvió una respuesta vacía. Se conserva tu copia local.</string>
-    <string name="vm_online_success">Página mejorada en línea correctamente.</string>
-    <string name="vm_online_timeout">Tiempo de espera agotado. Se conserva tu resultado local sin cambios.</string>
-    <string name="vm_online_no_network">Sin conexión a internet. Se conserva tu resultado local.</string>
-    <string name="vm_online_network_unavailable">red no disponible</string>
-    <string name="vm_online_io_error">Error de conexión (%1$s). Se conserva tu resultado local.</string>
-    <string name="vm_online_https_only">Solo se permiten direcciones HTTPS seguras.</string>
-    <string name="vm_online_bad_image">La respuesta del servidor no contiene una imagen válida. Se conserva la copia local.</string>
-    <string name="vm_online_cancelled">Petición cancelada. Se conserva tu página local.</string>
-    <string name="vm_online_failed">No se pudo mejorar en línea. Se conserva el resultado local.</string>
     <string name="vm_export_need_page">Escanea al menos una página primero.</string>
     <string name="vm_export_preparing">Preparando páginas y capa OCR…</string>
     <string name="vm_export_ocr_progress">Reconociendo texto página %1$d/%2$d…</string>
@@ -463,8 +441,7 @@
     <string name="library_share_legacy_skipped_partial">Se omitió %1$d documento(s) antiguo(s); su archivo completo está en Descargas/GenericDoc.</string>
     <string name="pdf_editor_metadata_sync_error">Se guardó el PDF, pero falló actualizar sus datos en la Biblioteca: %1$s</string>
     <string name="settings_updates_title">Actualizaciones</string>
-    <string name="settings_updates_auto_check">Buscar actualizaciones al abrir la app (usa internet)</string>
-    <string name="settings_updates_check_now">Buscar ahora</string>
+    <string name="settings_updates_check_now">Buscar actualizaciones</string>
     <string name="settings_updates_checking">Buscando actualizaciones…</string>
     <string name="update_up_to_date">Ya tienes la última versión</string>
     <string name="update_no_compatible_apk">No hay un APK compatible en esta versión</string>
@@ -477,25 +454,28 @@
     <string name="update_error_host_blocked">URL rechazada: solo se permite HTTPS hacia GitHub.</string>
     <string name="update_error_browser_unavailable">No se encontró un navegador para abrir el enlace.</string>
     <string name="update_error_failed">No se pudieron comprobar las actualizaciones.</string>
+    <string name="update_error_timeout">Tiempo de espera agotado al conectar con GitHub.</string>
+    <string name="update_error_no_real_connection">Sin conexión real a Internet. Revisa tu red e inténtalo de nuevo.</string>
+    <string name="update_error_network_unavailable">Red no disponible</string>
+    <string name="update_error_io">Error de red al buscar actualizaciones (%1$s).</string>
+    <string name="update_no_connection_title">Sin conexión</string>
+    <string name="update_no_connection_body">Sin conexión. Conéctate a una red Wi-Fi para buscar actualizaciones.</string>
+    <string name="update_open_wifi_settings_action">Abrir ajustes de Wi-Fi</string>
+    <string name="update_metered_check_title">Datos móviles activos</string>
+    <string name="update_metered_check_body">Estás usando datos móviles. Buscar actualizaciones consume pocos datos. ¿Continuar?</string>
+    <string name="update_metered_continue_action">Continuar</string>
+    <string name="update_metered_download_title">Descargar con datos móviles</string>
+    <string name="update_metered_download_body">La descarga pesa %1$s MB y usará tus datos móviles. ¿Descargar ahora?</string>
+    <string name="update_metered_download_action">Descargar</string>
+    <string name="update_wait_for_wifi_action">Esperar al Wi-Fi</string>
+    <string name="update_mid_download_metered_title">Cambio a datos móviles</string>
+    <string name="update_mid_download_metered_body">Se perdió la conexión Wi-Fi y ahora estás en datos móviles. La descarga pesa %1$s MB. ¿Descargar usando datos móviles?</string>
+    <string name="update_network_lost_body">Se perdió la conexión. La descarga se canceló y se eliminó el archivo parcial.</string>
     <string name="update_download_progress">Descargando actualización (%1$d %%)…</string>
     <string name="update_download_progress_indeterminate">Descargando actualización…</string>
     <string name="update_error_missing_sha256">No se encontró la firma SHA-256 para verificar el APK.</string>
     <string name="update_error_sha256_mismatch">La verificación SHA-256 falló. Se eliminó el archivo descargado.</string>
     <string name="update_error_file_too_large">El archivo APK supera el tamaño máximo permitido.</string>
-    <string name="app_mode_offline">Offline</string>
-    <string name="app_mode_online">Online</string>
-    <string name="app_mode_chip_offline">Modo Offline</string>
-    <string name="app_mode_chip_online">Modo Online</string>
-    <string name="app_mode_dialog_title">Modo de la aplicación</string>
-    <string name="app_mode_offline_desc">Todo funciona 100 % local en tu dispositivo (escaneo, OCR, PDF y biblioteca sin internet).</string>
-    <string name="app_mode_online_desc">Activa las funciones opcionales con internet (actualizaciones de GitHub y mejora remota por HTTPS en tu servidor).</string>
-    <string name="settings_app_mode_label">Modo de operación</string>
-    <string name="settings_app_mode_offline_info">GenericDoc funciona sin conexión por defecto y no realiza conexiones en modo Offline. Declara el permiso de Internet solo para ofrecer, si tú lo activas, la comprobación de actualizaciones y la mejora en línea con tu propio servidor.</string>
-    <string name="vm_online_mode_required">Cambia al modo Online para usar funciones con internet.</string>
-    <string name="first_launch_mode_title">¿Cómo quieres usar GenericDoc?</string>
-    <string name="first_launch_mode_body">Puedes cambiarlo en cualquier momento desde Biblioteca o Ajustes.\n\nGenericDoc funciona sin conexión por defecto y no realiza conexiones en modo Offline. Declara el permiso de Internet solo para ofrecer, si tú lo activas, la comprobación de actualizaciones y la mejora en línea con tu propio servidor.\n\n• Sin conexión: todo se procesa 100 % en tu teléfono.\n• Con conexión: activa únicamente las opciones de Internet que tú enciendas.</string>
-    <string name="first_launch_mode_offline_btn">Sin conexión (recomendado)</string>
-    <string name="first_launch_mode_online_btn">Con conexión</string>
     <string name="update_download_install_action">Descargar e instalar</string>
     <string name="update_install_action">Instalar actualización</string>
     <string name="update_open_install_settings_action">Permitir instalación</string>
@@ -507,6 +487,6 @@
     <string name="update_error_invalid_apk">No se pudo verificar el archivo APK descargado y se eliminó.</string>
     <string name="update_error_installer_unavailable">No se encontró un instalador compatible en el dispositivo.</string>
     <string name="update_error_settings_unavailable">No se pudo abrir los ajustes de instalación de aplicaciones.</string>
-    <string name="settings_about_title">Acerca de</string>
-    <string name="settings_version_label_format">Versión %1$s (%2$d) · Modo %3$s</string>
+    <string name="settings_about_title">Acerca de y actualizaciones</string>
+    <string name="settings_version_label_format">Versión %1$s (%2$d)</string>
 </resources>

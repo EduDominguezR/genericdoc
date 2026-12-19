@@ -19,6 +19,7 @@ import com.genericdoc.app.ocr.OcrPageResult
 import com.genericdoc.app.vision.BitmapLifecycle
 import com.genericdoc.app.vision.BitmapOverlayRenderer
 import com.genericdoc.app.vision.PdfCompression
+import com.genericdoc.app.vision.ScanEnhancer
 import com.genericdoc.app.vision.VisionEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -178,7 +179,16 @@ internal class BatchExportCoordinator(
                         warped = VisionEngine.warpPerspective(fullOrig, page.quad, page.rotationDegrees)
                         BitmapLifecycle.recycleIfNotIn(fullOrig, warped)
 
-                        filtered = VisionEngine.applyFilter(warped, page.filterPreset, page.brightnessOffset, page.contrastScale)
+                        filtered = withContext(Dispatchers.Default) {
+                            VisionEngine.applyFilter(
+                                bitmap = warped,
+                                preset = page.filterPreset,
+                                brightnessOffset = page.brightnessOffset,
+                                contrastScale = page.contrastScale,
+                                intensity = page.filterIntensity,
+                                maxLongSidePx = ScanEnhancer.EXPORT_MAX_SIDE_PX
+                            )
+                        }
                         BitmapLifecycle.recycleIfNotIn(warped, fullOrig, filtered)
 
                         finalFull = BitmapOverlayRenderer.applyOverlays(filtered, page.signatureStrokes, page.watermarkText)
@@ -355,7 +365,16 @@ internal class BatchExportCoordinator(
             warped = VisionEngine.warpPerspective(fullOrig, page.quad, page.rotationDegrees)
             BitmapLifecycle.recycleIfNotIn(fullOrig, warped)
 
-            filtered = VisionEngine.applyFilter(warped, page.filterPreset, page.brightnessOffset, page.contrastScale)
+            filtered = withContext(Dispatchers.Default) {
+                VisionEngine.applyFilter(
+                    bitmap = warped,
+                    preset = page.filterPreset,
+                    brightnessOffset = page.brightnessOffset,
+                    contrastScale = page.contrastScale,
+                    intensity = page.filterIntensity,
+                    maxLongSidePx = ScanEnhancer.EXPORT_MAX_SIDE_PX
+                )
+            }
             BitmapLifecycle.recycleIfNotIn(warped, fullOrig, filtered)
 
             finalFull = BitmapOverlayRenderer.applyOverlays(filtered, page.signatureStrokes, page.watermarkText)

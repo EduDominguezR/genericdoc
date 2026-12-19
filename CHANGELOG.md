@@ -6,10 +6,10 @@ Todas las novedades relevantes de **GenericDoc** se documentan en este archivo. 
 Fecha: 2026-12-18
 
 ### Novedades iniciales
-- **Escaneo de documentos:** detección automática de bordes y corrección de perspectiva con OpenCV, avisos de calidad en tiempo real (poca luz, sombras, desenfoque), recorte manual de cuatro esquinas, rotación, brillo, contraste, filtros (Original, Mejorado, Grises y Blanco y negro), firma y marca de agua.
+- **Escaneo y mejora de documentos en dispositivo:** detección automática de bordes y corrección de perspectiva con OpenCV, avisos de calidad en tiempo real (poca luz, sombras, desenfoque), recorte manual de cuatro esquinas, rotación, brillo, contraste, firma y marca de agua.
+- **Filtros mejorados al estilo escáner (`ScanEnhancer`):** tira horizontal de miniaturas con vista previa en vivo (`Original`, `Color mágico`, `Gris limpio` y `Documento B/N`), balance de blancos, eliminación de sombras, CLAHE, control de **Intensidad (0–100 %)** y botón **Aplicar a todas las páginas**.
 - **OCR sin conexión:** reconocimiento de texto local en español e inglés (`eng` y `spa` incluidos en la app) para crear PDFs buscables (A4, A5, Carta, Legal) y buscar dentro de la Biblioteca.
 - **12 herramientas PDF integradas:** PDF a imágenes, PDF a imagen larga, unir, extraer, reordenar, comprimir, proteger con contraseña, firmar, marca de agua y exportación básica a Word (`.docx`), PowerPoint (`.pptx`) y Excel (`.xlsx`).
-- **Visor de documentos guardados:** apertura y lectura interna de documentos escaneados y PDFs generados desde herramientas, con copia interna para compartir y editar de forma fiable.
-- **Edición de documentos y PDFs guardados:** agregar páginas (escaneo, galería u otro PDF con selección de rangos), borrar, reordenar, duplicar y rotar páginas sin sobrescribir hasta guardar.
-- **Modo Offline/Online unificado:** aplicación única (`com.genericdoc.app`) que funciona sin conexión por defecto. Todas las peticiones salientes pasan por `NetworkGate` y requieren activar Modo Online; las actualizaciones desde GitHub Releases verifican SHA-256, nombre de paquete, firma (con soporte de múltiples firmantes y rotación de claves en API 28+) y `versionCode` superior.
-- **Información de versión en Ajustes:** muestra la versión instalada (`versionName` y `versionCode`) y el modo activo (Offline/Online) sin realizar peticiones de red.
+- **Visor y edición de documentos guardados:** lectura interna, agregar páginas (escaneo, galería u otro PDF con selección de rangos), borrar, reordenar, duplicar y rotar páginas sin sobrescribir hasta guardar.
+- **Actualizaciones manuales con detección de red:** GenericDoc funciona sin conexión. Solo usa Internet, cuando tú lo pides desde *Ajustes → Acerca de y actualizaciones*, para buscar e instalar actualizaciones desde GitHub Releases (con aviso previo en datos móviles, cancelación limpia si se pierde la red y verificación de SHA-256, paquete, firma y `versionCode` superior).
+- **Sin modos ni servidores externos:** se eliminaron el selector Offline/Online y «Mejorar en línea»; toda la mejora de imagen se realiza localmente en el teléfono.

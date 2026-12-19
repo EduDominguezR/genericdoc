@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -33,8 +32,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.genericdoc.app.R
 import com.genericdoc.app.data.local.DocumentListItem
-import com.genericdoc.app.data.prefs.AppOperationMode
-import com.genericdoc.app.ui.components.SegmentedOptionRow
 
 @Composable
 internal fun LibraryDialogsOverlay(
@@ -74,49 +71,6 @@ internal fun LibraryDialogsOverlay(
             onCancel = onCancelRename
         )
     }
-}
-
-@Composable
-internal fun AppModePickerDialog(
-    appMode: AppOperationMode,
-    onSelectMode: (AppOperationMode) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val modeLabels = AppOperationMode.entries.associateWith { stringResource(it.labelRes) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.app_mode_dialog_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SegmentedOptionRow(
-                    options = AppOperationMode.entries,
-                    selectedOption = appMode,
-                    labelFor = { modeLabels.getValue(it) },
-                    onSelect = onSelectMode,
-                    modifier = Modifier.testTag("library_app_mode_row")
-                )
-                Text(
-                    text = stringResource(
-                        if (appMode == AppOperationMode.OFFLINE) {
-                            R.string.app_mode_offline_desc
-                        } else {
-                            R.string.app_mode_online_desc
-                        }
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("app_mode_dialog_close")
-            ) {
-                Text(stringResource(R.string.action_close))
-            }
-        }
-    )
 }
 
 @Composable

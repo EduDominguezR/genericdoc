@@ -215,17 +215,6 @@ class ApkUpdateVerifierTest {
     }
 
     @Test
-    fun `shouldRunAutoCheck enforces 12 hour throttle`() {
-        val twelveHoursMs = UpdatePure.AUTO_CHECK_INTERVAL_MS
-        val baseTime = 1_700_000_000_000L
-
-        assertTrue(UpdatePure.shouldRunAutoCheck(nowMs = baseTime, lastCheckAtMs = 0L))
-        assertFalse(UpdatePure.shouldRunAutoCheck(nowMs = baseTime + twelveHoursMs - 1L, lastCheckAtMs = baseTime))
-        assertTrue(UpdatePure.shouldRunAutoCheck(nowMs = baseTime + twelveHoursMs, lastCheckAtMs = baseTime))
-        assertTrue(UpdatePure.shouldRunAutoCheck(nowMs = baseTime + twelveHoursMs + 60_000L, lastCheckAtMs = baseTime))
-    }
-
-    @Test
     fun `shouldResumePendingInstall resumes only when path exists and permission is granted`() {
         assertTrue(UpdatePure.shouldResumePendingInstall("/cache/updates/a.apk", apkExists = true, canInstallPackages = true))
         assertFalse(UpdatePure.shouldResumePendingInstall(null, apkExists = true, canInstallPackages = true))

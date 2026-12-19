@@ -24,7 +24,7 @@ Configúralos en **GitHub → Settings → Secrets and variables → Actions →
    ./scripts/check-release.sh v1.1
    ```
    En Windows, ejecútalo desde **Git Bash** con `bash scripts/check-release.sh v1.0` (sustituyendo por el tag correspondiente). El flujo `.github/workflows/release.yml` también ejecuta este mismo script automáticamente al subir un tag.
-   Verifica `versionName`/`versionCode`, coincidencia del tag propuesto, `versionCode` estrictamente mayor que el tag anterior, existencia del esquema JSON de Room en `app/schemas/`, paridad ES/EN en `strings.xml` (usando `python3` o `python`) y ausencia de frases prohibidas en `README.md`.
+   Verifica `versionName`/`versionCode`, coincidencia del tag propuesto, `versionCode` estrictamente mayor que el tag anterior, existencia del esquema JSON de Room en `app/schemas/`, paridad ES/EN en `strings.xml` (usando `python3` o `python`) y ausencia de frases prohibidas u obsoletas en `README.md`.
 3. Sube los cambios a GitHub (`git add`, `git commit`, `git push`). El flujo `.github/workflows/ci.yml` ejecuta las pruebas unitarias en cada push a `main` y pull request.
 4. Lanza primero la **ejecución de prueba manual (`workflow_dispatch`)** del flujo **Publicar APK** en **GitHub → Actions → Publicar APK → Run workflow**.
    - Ejecuta pruebas, compila `:app:assembleRelease` firmado, calcula `SHA256SUMS`, imprime el resumen de tamaños y contenido de `lib/` (para confirmar que no hay `x86`/`x86_64`) y sube el artefacto `genericdoc-release-dryrun` (retención de 7 días) **sin crear ninguna Release**.

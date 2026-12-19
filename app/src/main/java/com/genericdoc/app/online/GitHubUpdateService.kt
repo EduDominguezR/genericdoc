@@ -2,8 +2,9 @@ package com.genericdoc.app.online
 
 import android.content.Context
 import com.genericdoc.app.R
+import com.genericdoc.app.net.BlockedUpdaterUrlException
 import com.genericdoc.app.net.NetworkGate
-import com.genericdoc.app.net.OfflineModeException
+import com.genericdoc.app.net.NetworkState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -13,6 +14,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.net.ConnectException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URL
@@ -29,22 +31,13 @@ class GitHubUpdateService(
 
     private val activeRequests = AtomicInteger(0)
 
-    override val isConnectionActive: Boolean
+    override val isRequestActive: Boolean
         get() = activeRequests.get() > 0
 
     override suspend fun checkForUpdates(
         currentVersionName: String,
         supportedAbis: List<String>
     ): UpdateCheckOutcome = withContext(Dispatchers.IO) {
-        try {
-            NetworkGate.requireOnline()
-        } catch (_: OfflineModeException) {
-            return@withContext UpdateCheckOutcome.Failed(
-                reason = context?.getString(R.string.vm_online_mode_required)
-                    ?: "Switch to Online mode to use internet features."
-            )
-        }
-
         val targetUrl = releaseUrlOverrideForTest ?: UpdatePure.GITHUB_LATEST_RELEASE_URL
         activeRequests.incrementAndGet()
         try {
@@ -64,13 +57,13 @@ class GitHubUpdateService(
                 assets = release.assets,
                 supportedAbis = supportedAbis
             )?.takeIf { asset ->
-                UpdatePure.isAllowedHttpsUrl(asset.downloadUrl, allowLocalhostHttpForTest)
+                NetworkGate.isAllowedUpdaterUrl(asset.downloadUrl, allowLocalhostHttpForTest)
             }
 
             val sha256 = resolveSha256(selectedAsset, release.assets)
 
             val safeHtmlUrl = release.htmlUrl.takeIf {
-                UpdatePure.isAllowedHttpsUrl(it, allowLocalhostHttpForTest)
+                NetworkGate.isAllowedUpdaterUrl(it, allowLocalhostHttpForTest)
             } ?: UpdatePure.GITHUB_RELEASES_WEB_URL
 
             UpdateCheckOutcome.UpdateAvailable(
@@ -101,7 +94,7 @@ class GitHubUpdateService(
         if (selectedAsset == null) return null
         UpdatePure.normalizeSha256Hex(selectedAsset.digest)?.let { return it }
         val sumsAsset = UpdatePure.findSha256SumsAsset(allAssets) ?: return null
-        if (!UpdatePure.isAllowedHttpsUrl(sumsAsset.downloadUrl, allowLocalhostHttpForTest)) return null
+        if (!NetworkGate.isAllowedUpdaterUrl(sumsAsset.downloadUrl, allowLocalhostHttpForTest)) return null
         return runCatching {
             val sumsBytes = fetchBytesWithValidatedRedirects(
                 initialUrl = sumsAsset.downloadUrl,
@@ -118,17 +111,18 @@ class GitHubUpdateService(
         asset: UpdateAssetInfo,
         expectedSha256: String?,
         destinationDir: File,
+        allowMetered: Boolean,
+        networkStateProvider: () -> NetworkState,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit
     ): UpdateDownloadOutcome = withContext(Dispatchers.IO) {
-        try {
-            NetworkGate.requireOnline()
-        } catch (_: OfflineModeException) {
-            return@withContext UpdateDownloadOutcome.Failed(
-                reason = context?.getString(R.string.vm_online_mode_required)
-                    ?: "Switch to Online mode to use internet features."
-            )
+        val initialNet = networkStateProvider()
+        if (initialNet == NetworkState.NONE) {
+            return@withContext UpdateDownloadOutcome.NetworkLost
         }
-        if (!UpdatePure.isAllowedHttpsUrl(asset.downloadUrl, allowLocalhostHttpForTest)) {
+        if (initialNet == NetworkState.METERED && !allowMetered) {
+            return@withContext UpdateDownloadOutcome.SwitchedToMetered(0L)
+        }
+        if (!NetworkGate.isAllowedUpdaterUrl(asset.downloadUrl, allowLocalhostHttpForTest)) {
             return@withContext UpdateDownloadOutcome.Failed(
                 reason = context?.getString(R.string.update_error_host_blocked)
                     ?: "URL blocked: only HTTPS to GitHub is allowed."
@@ -163,7 +157,15 @@ class GitHubUpdateService(
                 throw FileTooLargeException()
             }
 
-            val downloaded = streamToFile(conn, partFile, totalBytes, onProgress)
+            val downloaded = streamToFile(
+                conn = conn,
+                partFile = partFile,
+                totalBytes = totalBytes,
+                startedUnmetered = initialNet == NetworkState.UNMETERED,
+                allowMetered = allowMetered,
+                networkStateProvider = networkStateProvider,
+                onProgress = onProgress
+            )
             onProgress(downloaded, totalBytes)
 
             val shaValid = UpdatePure.verifyFileSha256(partFile, normalizedExpected)
@@ -190,6 +192,12 @@ class GitHubUpdateService(
         } catch (ce: CancellationException) {
             runCatching { partFile.delete() }
             throw ce
+        } catch (_: NetworkLostDuringDownloadException) {
+            runCatching { partFile.delete() }
+            UpdateDownloadOutcome.NetworkLost
+        } catch (sm: SwitchedToMeteredDuringDownloadException) {
+            runCatching { partFile.delete() }
+            UpdateDownloadOutcome.SwitchedToMetered(sm.downloadedBytes)
         } catch (_: FileTooLargeException) {
             runCatching { partFile.delete() }
             UpdateDownloadOutcome.Failed(
@@ -209,6 +217,9 @@ class GitHubUpdateService(
         conn: HttpURLConnection,
         partFile: File,
         totalBytes: Long,
+        startedUnmetered: Boolean,
+        allowMetered: Boolean,
+        networkStateProvider: () -> NetworkState,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit
     ): Long {
         var downloaded = 0L
@@ -218,6 +229,13 @@ class GitHubUpdateService(
             FileOutputStream(partFile).use { out ->
                 while (true) {
                     currentCoroutineContext().ensureActive()
+                    val currentNet = networkStateProvider()
+                    if (currentNet == NetworkState.NONE) {
+                        throw NetworkLostDuringDownloadException()
+                    }
+                    if (startedUnmetered && !allowMetered && currentNet == NetworkState.METERED) {
+                        throw SwitchedToMeteredDuringDownloadException(downloaded)
+                    }
                     val read = input.read(buf)
                     if (read <= 0) break
                     downloaded += read
@@ -255,13 +273,12 @@ class GitHubUpdateService(
         var currentUrl = initialUrl
         for (hop in 0..MAX_REDIRECTS) {
             currentCoroutineContext().ensureActive()
-            NetworkGate.requireOnline()
-            if (!UpdatePure.isAllowedHttpsUrl(currentUrl, allowLocalhostHttpForTest)) {
-                throw BlockedUrlException("URL no permitida: $currentUrl")
+            if (!NetworkGate.isAllowedUpdaterUrl(currentUrl, allowLocalhostHttpForTest)) {
+                throw BlockedUpdaterUrlException("URL no permitida: $currentUrl")
             }
 
             val url = URL(currentUrl)
-            val conn = NetworkGate.openConnection(url).apply {
+            val conn = NetworkGate.openConnection(url, allowLocalhostHttpForTest).apply {
                 connectTimeout = connectTimeoutMs
                 readTimeout = readTimeoutMs
                 requestMethod = "GET"
@@ -283,8 +300,8 @@ class GitHubUpdateService(
                     throw HttpStatusException(status)
                 }
                 val resolved = URL(url, location).toExternalForm()
-                if (!UpdatePure.isAllowedHttpsUrl(resolved, allowLocalhostHttpForTest)) {
-                    throw BlockedUrlException("Redirección bloqueada: $resolved")
+                if (!NetworkGate.isAllowedUpdaterUrl(resolved, allowLocalhostHttpForTest)) {
+                    throw BlockedUpdaterUrlException("Redirección bloqueada: $resolved")
                 }
                 currentUrl = resolved
                 continue
@@ -320,23 +337,21 @@ class GitHubUpdateService(
 
     private fun mapFailureReason(t: Throwable): String {
         return when (t) {
-            is OfflineModeException -> context?.getString(R.string.vm_online_mode_required)
-                ?: "Switch to Online mode to use internet features."
             is RateLimitedException -> context?.getString(R.string.update_error_rate_limit, t.statusCode)
                 ?: "GitHub rate limit reached (HTTP ${t.statusCode})."
             is HttpStatusException -> context?.getString(R.string.update_error_http, t.statusCode)
                 ?: "GitHub returned HTTP error ${t.statusCode}."
-            is BlockedUrlException -> context?.getString(R.string.update_error_host_blocked)
+            is BlockedUpdaterUrlException -> context?.getString(R.string.update_error_host_blocked)
                 ?: "URL blocked: only HTTPS to GitHub is allowed."
-            is SocketTimeoutException -> context?.getString(R.string.vm_online_timeout)
-                ?: "Connection timed out."
-            is UnknownHostException -> context?.getString(R.string.vm_online_no_network)
-                ?: "No internet connection."
+            is SocketTimeoutException -> context?.getString(R.string.update_error_timeout)
+                ?: "Connection timed out. Please try again."
+            is UnknownHostException, is ConnectException -> context?.getString(R.string.update_error_no_real_connection)
+                ?: "No internet connection available. Check your Wi-Fi or mobile data."
             is IOException -> {
                 val detail = t.localizedMessage
-                    ?: context?.getString(R.string.vm_online_network_unavailable)
+                    ?: context?.getString(R.string.update_error_network_unavailable)
                     ?: "network unavailable"
-                context?.getString(R.string.vm_online_io_error, detail)
+                context?.getString(R.string.update_error_io, detail)
                     ?: "Connection error ($detail)."
             }
             else -> t.localizedMessage
@@ -345,7 +360,8 @@ class GitHubUpdateService(
         }
     }
 
-    private class BlockedUrlException(message: String) : IllegalArgumentException(message)
+    private class NetworkLostDuringDownloadException : IOException("Network lost")
+    private class SwitchedToMeteredDuringDownloadException(val downloadedBytes: Long) : IOException("Switched to metered")
     private class RateLimitedException(val statusCode: Int) : IOException("HTTP $statusCode")
     private class HttpStatusException(val statusCode: Int) : IOException("HTTP $statusCode")
     private class FileTooLargeException : IOException("APK demasiado grande")

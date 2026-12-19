@@ -56,7 +56,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.genericdoc.app.R
 import com.genericdoc.app.data.local.DocumentListItem
-import com.genericdoc.app.data.prefs.AppOperationMode
 import com.genericdoc.app.ui.components.PrimaryGradientButton
 import com.genericdoc.app.ui.scan.LibraryUiState
 import com.genericdoc.app.ui.scan.PendingDraftSummary
@@ -80,14 +79,11 @@ fun LibraryScreen(
     onDiscardDraft: () -> Unit,
     onDismissCelebration: () -> Unit,
     onClearStatusMessage: () -> Unit = {},
-    appMode: AppOperationMode = AppOperationMode.OFFLINE,
-    onSelectAppMode: (AppOperationMode) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var pendingDeleteDocs by remember { mutableStateOf<List<DocumentListItem>>(emptyList()) }
     var pendingRenameDoc by remember { mutableStateOf<DocumentListItem?>(null) }
     var renameInput by remember { mutableStateOf("") }
-    var showAppModeDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(state.statusMessage) {
         val msg = state.statusMessage
@@ -108,8 +104,6 @@ fun LibraryScreen(
         if (isTrulyEmpty) {
             EmptyLibraryContent(
                 pendingDraft = state.pendingDraft,
-                appMode = appMode,
-                onOpenModePicker = { showAppModeDialog = true },
                 onResumeDraft = onResumeDraft,
                 onDiscardDraft = onDiscardDraft,
                 onStartScan = onStartScan,
@@ -119,8 +113,6 @@ fun LibraryScreen(
             LibraryDocumentsList(
                 state = state,
                 selectedDocs = selectedDocs,
-                appMode = appMode,
-                onOpenModePicker = { showAppModeDialog = true },
                 onSearchChange = onSearchChange,
                 onLoadMoreResults = onLoadMoreResults,
                 onOpenDocument = onOpenDocument,
@@ -153,14 +145,6 @@ fun LibraryScreen(
             modifier = Modifier.align(Alignment.Center)
         )
 
-        if (showAppModeDialog) {
-            AppModePickerDialog(
-                appMode = appMode,
-                onSelectMode = onSelectAppMode,
-                onDismiss = { showAppModeDialog = false }
-            )
-        }
-
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
@@ -173,8 +157,6 @@ fun LibraryScreen(
 @Composable
 private fun EmptyLibraryContent(
     pendingDraft: PendingDraftSummary?,
-    appMode: AppOperationMode,
-    onOpenModePicker: () -> Unit,
     onResumeDraft: () -> Unit,
     onDiscardDraft: () -> Unit,
     onStartScan: () -> Unit,
@@ -189,15 +171,6 @@ private fun EmptyLibraryContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End
-        ) {
-            AppModePillChip(
-                appMode = appMode,
-                onClick = onOpenModePicker
-            )
-        }
         AnimatedVisibility(
             visible = pendingDraft != null,
             enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
@@ -261,8 +234,6 @@ private fun EmptyLibraryContent(
 private fun LibraryDocumentsList(
     state: LibraryUiState,
     selectedDocs: List<DocumentListItem>,
-    appMode: AppOperationMode,
-    onOpenModePicker: () -> Unit,
     onSearchChange: (String) -> Unit,
     onLoadMoreResults: () -> Unit,
     onOpenDocument: (Long, String) -> Unit,
@@ -284,10 +255,7 @@ private fun LibraryDocumentsList(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "header") {
-            LibraryHeaderSection(
-                appMode = appMode,
-                onOpenModePicker = onOpenModePicker
-            )
+            LibraryHeaderSection()
         }
         item(key = "celebration") {
             AnimatedVisibility(

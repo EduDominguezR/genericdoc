@@ -136,8 +136,8 @@ fi
 if [ ! -f "README.md" ]; then
   fail "No se encontró README.md."
 else
-  if grep -inE 'sin permiso internet|no puede conectarse' README.md; then
-    fail "README.md contiene frases prohibidas ('sin permiso INTERNET' o 'no puede conectarse')."
+  if grep -inE 'sin permiso internet|no puede conectarse|modo online|modo offline|online_mode' README.md; then
+    fail "README.md contiene frases prohibidas u obsoletas ('sin permiso INTERNET', 'no puede conectarse', 'modo online/offline' o 'ONLINE_MODE')."
   else
     ok "README.md sin frases prohibidas."
   fi

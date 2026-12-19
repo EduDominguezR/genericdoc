@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.genericdoc.app.R
+import com.genericdoc.app.net.NetworkState
 import com.genericdoc.app.online.UpdateCheckOutcome
 import com.genericdoc.app.online.UpdatePure
 import com.genericdoc.app.ui.scan.UpdateUiState
@@ -47,34 +48,136 @@ internal fun DiscardEditForFreshScanDialog(
 }
 
 @Composable
-internal fun FirstLaunchModeDialog(
-    onSelectOffline: () -> Unit,
-    onSelectOnline: () -> Unit
+internal fun UpdateNoConnectionDialog(
+    message: String,
+    onOpenWifiSettings: () -> Unit,
+    onDismiss: () -> Unit
 ) {
     AlertDialog(
-        onDismissRequest = {},
-        modifier = Modifier.testTag("first_launch_mode_dialog"),
-        title = { Text(stringResource(R.string.first_launch_mode_title)) },
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("update_no_connection_dialog"),
+        title = { Text(stringResource(R.string.update_no_connection_title)) },
+        text = { Text(message, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            Button(
+                onClick = onOpenWifiSettings,
+                modifier = Modifier.testTag("update_open_wifi_settings_button")
+            ) {
+                Text(stringResource(R.string.update_open_wifi_settings_action))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("update_no_connection_dismiss_button")
+            ) {
+                Text(stringResource(R.string.action_close))
+            }
+        }
+    )
+}
+
+@Composable
+internal fun UpdateMeteredCheckConfirmDialog(
+    onContinue: () -> Unit,
+    onCancel: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        modifier = Modifier.testTag("update_metered_check_dialog"),
+        title = { Text(stringResource(R.string.update_metered_check_title)) },
         text = {
             Text(
-                text = stringResource(R.string.first_launch_mode_body),
+                text = stringResource(R.string.update_metered_check_body),
                 style = MaterialTheme.typography.bodyMedium
             )
         },
         confirmButton = {
             Button(
-                onClick = onSelectOffline,
-                modifier = Modifier.testTag("first_launch_mode_offline_button")
+                onClick = onContinue,
+                modifier = Modifier.testTag("update_metered_check_continue_button")
             ) {
-                Text(stringResource(R.string.first_launch_mode_offline_btn))
+                Text(stringResource(R.string.update_metered_continue_action))
             }
         },
         dismissButton = {
-            OutlinedButton(
-                onClick = onSelectOnline,
-                modifier = Modifier.testTag("first_launch_mode_online_button")
+            TextButton(
+                onClick = onCancel,
+                modifier = Modifier.testTag("update_metered_check_cancel_button")
             ) {
-                Text(stringResource(R.string.first_launch_mode_online_btn))
+                Text(stringResource(R.string.pdf_tools_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+internal fun UpdateMeteredDownloadConfirmDialog(
+    sizeBytes: Long,
+    onDownloadNow: () -> Unit,
+    onWaitForWifi: () -> Unit
+) {
+    val sizeMb = NetworkState.formatMegabytes(sizeBytes)
+    AlertDialog(
+        onDismissRequest = onWaitForWifi,
+        modifier = Modifier.testTag("update_metered_download_dialog"),
+        title = { Text(stringResource(R.string.update_metered_download_title)) },
+        text = {
+            Text(
+                text = stringResource(R.string.update_metered_download_body, sizeMb),
+                style = MaterialTheme.typography.bodyMedium
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onDownloadNow,
+                modifier = Modifier.testTag("update_metered_download_confirm_button")
+            ) {
+                Text(stringResource(R.string.update_metered_download_action))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onWaitForWifi,
+                modifier = Modifier.testTag("update_metered_download_cancel_button")
+            ) {
+                Text(stringResource(R.string.update_wait_for_wifi_action))
+            }
+        }
+    )
+}
+
+@Composable
+internal fun UpdateMidDownloadMeteredDialog(
+    sizeBytes: Long,
+    onContinueMetered: () -> Unit,
+    onWaitForWifi: () -> Unit
+) {
+    val sizeMb = NetworkState.formatMegabytes(sizeBytes)
+    AlertDialog(
+        onDismissRequest = onWaitForWifi,
+        modifier = Modifier.testTag("update_mid_download_metered_dialog"),
+        title = { Text(stringResource(R.string.update_mid_download_metered_title)) },
+        text = {
+            Text(
+                text = stringResource(R.string.update_mid_download_metered_body, sizeMb),
+                style = MaterialTheme.typography.bodyMedium
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onContinueMetered,
+                modifier = Modifier.testTag("update_mid_download_metered_confirm_button")
+            ) {
+                Text(stringResource(R.string.update_metered_continue_action))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onWaitForWifi,
+                modifier = Modifier.testTag("update_mid_download_metered_cancel_button")
+            ) {
+                Text(stringResource(R.string.update_wait_for_wifi_action))
             }
         }
     )

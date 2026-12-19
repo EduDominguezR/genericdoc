@@ -396,7 +396,7 @@ fun PrivacyLocalPill(modifier: Modifier = Modifier) {
                 modifier = Modifier.size(20.dp)
             )
             Text(
-                text = stringResource(R.string.privacy_local_only),
+                text = stringResource(R.string.privacy_updates_disclosure),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )

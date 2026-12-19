@@ -2,21 +2,16 @@ package com.genericdoc.app.ui.scan
 
 import android.app.Application
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.util.Log
 import com.genericdoc.app.R
-import com.genericdoc.app.data.prefs.AppOperationMode
-import com.genericdoc.app.online.JpegMetadataSanitizer
-import com.genericdoc.app.online.OnlineActionResult
-import com.genericdoc.app.online.OnlineServices
 import com.genericdoc.app.vision.BitmapLifecycle
 import com.genericdoc.app.vision.BitmapOverlayRenderer
 import com.genericdoc.app.vision.DocumentQuad
 import com.genericdoc.app.vision.FilterPreset
 import com.genericdoc.app.vision.NormalizedPoint
+import com.genericdoc.app.vision.ScanEnhancer
 import com.genericdoc.app.vision.SignatureStroke
 import com.genericdoc.app.vision.VisionEngine
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,24 +19,25 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.io.File
 
 internal class PageEditCoordinator(
     private val app: Application,
     private val scope: CoroutineScope,
-    private val onlineServices: OnlineServices,
     private val ocrCoordinator: PageOcrCoordinator,
     private val draftCoordinator: DraftBatchCoordinator,
     private val uiState: MutableStateFlow<ScanUiState>,
     private val workingCacheDir: () -> File,
     private val refreshEstimatedSize: () -> Unit
 ) {
-    private var onlineEnhanceJob: Job? = null
+    private var filterJob: Job? = null
+    private var applyAllJob: Job? = null
 
     fun cancelJobs() {
-        onlineEnhanceJob?.cancel()
-        onlineEnhanceJob = null
+        filterJob?.cancel()
+        filterJob = null
+        applyAllJob?.cancel()
+        applyAllJob = null
     }
 
     fun ensureOriginalDisplayForActivePage() {
@@ -145,17 +141,19 @@ internal class PageEditCoordinator(
 
     fun runAutoCropOnActivePage() {
         val page = uiState.value.activePage ?: return
-        scope.launch(Dispatchers.IO) {
+        scope.launch(Dispatchers.Default) {
             try {
                 val sample = page.displayBitmap?.takeIf { !page.displayIsFiltered && !it.isRecycled }
-                    ?: VisionEngine.decodeFileSampled(page.originalPath, VisionEngine.UI_DISPLAY_MAX_SIDE_PX)
+                    ?: withContext(Dispatchers.IO) {
+                        VisionEngine.decodeFileSampled(page.originalPath, VisionEngine.UI_DISPLAY_MAX_SIDE_PX)
+                    }
                     ?: return@launch
                 val detected = VisionEngine.detectDocumentQuad(sample) ?: DocumentQuad.defaultInset()
                 uiState.update { state ->
                     val current = state.activePage ?: return@update state
                     updatePageAt(state, state.activePageIndex, ocrCoordinator.invalidatePageOcr(current).copy(quad = detected))
                 }
-                draftCoordinator.persistDraftSnapshot()
+                withContext(Dispatchers.IO) { draftCoordinator.persistDraftSnapshot() }
             } catch (t: Throwable) {
                 Log.e(TAG, "Error en recorte automático", t)
             }
@@ -226,7 +224,7 @@ internal class PageEditCoordinator(
 
         scope.launch(Dispatchers.IO) {
             try {
-                val (warpedPath, filteredFile) = renderFromOriginalAndCommit(page, index)
+                val (_, filteredFile) = renderFromOriginalAndCommit(page, index)
                 draftCoordinator.persistDraftSnapshot()
                 refreshEstimatedSize()
                 val committedRev = uiState.value.pages.getOrNull(index)?.editRevision ?: 0L
@@ -248,15 +246,33 @@ internal class PageEditCoordinator(
 
     fun setFilterPreset(preset: FilterPreset) {
         val stateSnapshot = uiState.value
-        if (stateSnapshot.isProcessingPage) return
+        val page = stateSnapshot.activePage ?: return
+        applyPresetAndIntensityToActive(preset, page.filterIntensity)
+    }
+
+    fun setFilterIntensity(intensity: Int) {
+        val stateSnapshot = uiState.value
+        val page = stateSnapshot.activePage ?: return
+        val safe = ScanEnhancer.clampIntensity(intensity)
+        if (page.filterIntensity == safe) return
+        uiState.update { state ->
+            val current = state.pages.getOrNull(state.activePageIndex) ?: return@update state
+            updatePageAt(state, state.activePageIndex, current.copy(filterIntensity = safe))
+        }
+        applyPresetAndIntensityToActive(page.filterPreset, safe)
+    }
+
+    private fun applyPresetAndIntensityToActive(preset: FilterPreset, intensity: Int) {
+        val stateSnapshot = uiState.value
         val page = stateSnapshot.activePage ?: return
         val index = stateSnapshot.activePageIndex
         ocrCoordinator.cancelBackgroundOcr(page.id)
+        filterJob?.cancel()
         uiState.update { it.copy(isProcessingPage = true, uiErrorMessage = null) }
 
-        scope.launch(Dispatchers.IO) {
+        filterJob = scope.launch(Dispatchers.IO) {
             try {
-                val filteredFile = renderFilterFromBaseAndCommit(page, index, preset)
+                val filteredFile = renderFilterFromBaseAndCommit(page, index, preset, intensity)
                 draftCoordinator.persistDraftSnapshot()
                 refreshEstimatedSize()
                 val committedRev = uiState.value.pages.getOrNull(index)?.editRevision ?: 0L
@@ -275,27 +291,133 @@ internal class PageEditCoordinator(
         }
     }
 
-    private fun renderFromOriginalAndCommit(page: ScannedPage, index: Int): Pair<String, File> {
-        // Propiedad de bitmaps: sourceBmp, warped, filteredBase y finalBitmap se crean en disco/RAM solo para esta operación;
-        // sourceBmp nunca proviene de page.displayBitmap (propiedad de la interfaz).
+    fun applyFilterToAllPages() {
+        val snapshot = uiState.value
+        val active = snapshot.activePage ?: return
+        if (snapshot.pages.size <= 1) return
+        val preset = active.filterPreset
+        val intensity = active.filterIntensity
+
+        applyAllJob?.cancel()
+        uiState.update { state ->
+            val updatedPages = state.pages.map { p ->
+                if (p.id == active.id) p
+                else p.copy(filterPreset = preset, filterIntensity = intensity, ocrResult = null)
+            }
+            state.copy(
+                pages = updatedPages,
+                isProcessingPage = true,
+                hasUnsavedEditChanges = if (state.editingDocumentId != null) true else state.hasUnsavedEditChanges
+            )
+        }
+
+        applyAllJob = scope.launch(Dispatchers.IO) {
+            try {
+                val pagesSnapshot = uiState.value.pages
+                for ((idx, page) in pagesSnapshot.withIndex()) {
+                    if (page.id == active.id) continue
+                    ocrCoordinator.cancelBackgroundOcr(page.id)
+                    val filteredFile = renderFilterToDiskOnly(page, preset, intensity)
+                    val inWindow = ScanWindowPolicy.isInDisplayWindow(idx, uiState.value.activePageIndex)
+                    val windowBmp = if (inWindow) {
+                        VisionEngine.decodeFileSampled(filteredFile.absolutePath, VisionEngine.UI_DISPLAY_MAX_SIDE_PX)
+                    } else {
+                        null
+                    }
+                    DisplayBitmapWindowManager.updateAndTrimWindow(uiState) { state ->
+                        val currentIdx = state.pages.indexOfFirst { it.id == page.id }
+                        if (currentIdx < 0) return@updateAndTrimWindow state
+                        val current = state.pages[currentIdx]
+                        updatePageAt(
+                            state,
+                            currentIdx,
+                            current.copy(
+                                filterPreset = preset,
+                                filterIntensity = intensity,
+                                filteredPath = filteredFile.absolutePath,
+                                displayBitmap = windowBmp ?: current.displayBitmap,
+                                displayIsFiltered = true,
+                                ocrResult = null,
+                                editRevision = current.editRevision + 1L
+                            )
+                        )
+                    }
+                    val committedRev = uiState.value.pages.firstOrNull { it.id == page.id }?.editRevision ?: 0L
+                    if (uiState.value.save.includeOcr && committedRev > 0L) {
+                        ocrCoordinator.scheduleBackgroundOcr(page.id, filteredFile, committedRev)
+                    }
+                }
+                draftCoordinator.persistDraftSnapshot()
+                refreshEstimatedSize()
+            } catch (t: Throwable) {
+                Log.e(TAG, "Error aplicando filtro a todas las páginas", t)
+                uiState.update {
+                    it.copy(
+                        uiErrorMessage = app.getString(R.string.vm_err_apply_filter, t.localizedMessage ?: t.javaClass.simpleName)
+                    )
+                }
+            } finally {
+                uiState.update { it.copy(isProcessingPage = false) }
+            }
+        }
+    }
+
+    suspend fun generateFilterThumbnail(
+        page: ScannedPage,
+        preset: FilterPreset,
+        intensity: Int
+    ): Bitmap? = withContext(Dispatchers.Default) {
+        val baseBmp = withContext(Dispatchers.IO) {
+            val basePath = page.warpedPath ?: page.originalPath
+            VisionEngine.decodeFileSampled(basePath, ScanEnhancer.THUMBNAIL_MAX_SIDE_PX)
+        } ?: return@withContext null
+        var enhanced: Bitmap? = null
+        try {
+            enhanced = ScanEnhancer.enhance(
+                bitmap = baseBmp,
+                preset = preset,
+                intensity = intensity,
+                brightnessOffset = page.brightnessOffset,
+                contrastScale = page.contrastScale,
+                maxLongSidePx = ScanEnhancer.THUMBNAIL_MAX_SIDE_PX
+            )
+            enhanced
+        } finally {
+            if (enhanced != null && enhanced !== baseBmp) {
+                BitmapLifecycle.recycleIfNotIn(baseBmp, enhanced)
+            }
+        }
+    }
+
+    private suspend fun renderFromOriginalAndCommit(page: ScannedPage, index: Int): Pair<String, File> {
         var sourceBmp: Bitmap? = null
         var warped: Bitmap? = null
         var displayBmp: Bitmap? = null
         var publishedDisplayBmp: Bitmap? = null
         try {
-            sourceBmp = VisionEngine.decodeFileSampled(page.originalPath, 1600)
+            sourceBmp = VisionEngine.decodeFileSampled(page.originalPath, ScanEnhancer.PREVIEW_MAX_SIDE_PX)
                 ?: throw IllegalStateException("No se encontró el archivo de la página.")
-            warped = VisionEngine.warpPerspective(sourceBmp, page.quad, page.rotationDegrees)
+            warped = withContext(Dispatchers.Default) {
+                VisionEngine.warpPerspective(sourceBmp, page.quad, page.rotationDegrees)
+            }
             BitmapLifecycle.recycleIfNotIn(sourceBmp, warped)
 
             val warpedFile = File(workingCacheDir(), "page_${page.id}_warped.jpg")
             VisionEngine.saveBitmapJpeg(warped, warpedFile, 90)
             val filteredFile = File(workingCacheDir(), "page_${page.id}_filtered.jpg")
-            displayBmp = applyFilterOverlayAndSave(warped, page, page.filterPreset, filteredFile, keepExtra = sourceBmp)
+            displayBmp = applyFilterOverlayAndSave(
+                baseBmp = warped,
+                page = page,
+                preset = page.filterPreset,
+                intensity = page.filterIntensity,
+                filteredFile = filteredFile,
+                keepExtra = sourceBmp
+            )
 
             publishedDisplayBmp = commitFilteredPage(
                 index = index,
                 preset = page.filterPreset,
+                intensity = page.filterIntensity,
                 warpedPath = warpedFile.absolutePath,
                 filteredPath = filteredFile.absolutePath,
                 displayBmp = displayBmp
@@ -311,29 +433,35 @@ internal class PageEditCoordinator(
         }
     }
 
-    private fun renderFilterFromBaseAndCommit(
+    private suspend fun renderFilterFromBaseAndCommit(
         page: ScannedPage,
         index: Int,
-        preset: FilterPreset
+        preset: FilterPreset,
+        intensity: Int
     ): File {
         var origBmp: Bitmap? = null
         var sourceBmp: Bitmap? = null
         var displayBmp: Bitmap? = null
         var publishedDisplayBmp: Bitmap? = null
         try {
-            sourceBmp = page.warpedPath?.let { VisionEngine.decodeFileSampled(it, 1600) } ?: run {
-                val orig = VisionEngine.decodeFileSampled(page.originalPath, 1600)
+            sourceBmp = page.warpedPath?.let {
+                VisionEngine.decodeFileSampled(it, ScanEnhancer.PREVIEW_MAX_SIDE_PX)
+            } ?: run {
+                val orig = VisionEngine.decodeFileSampled(page.originalPath, ScanEnhancer.PREVIEW_MAX_SIDE_PX)
                     ?: throw IllegalStateException("Falta imagen de origen.")
                 origBmp = orig
-                val warpedOrig = VisionEngine.warpPerspective(orig, page.quad, page.rotationDegrees)
+                val warpedOrig = withContext(Dispatchers.Default) {
+                    VisionEngine.warpPerspective(orig, page.quad, page.rotationDegrees)
+                }
                 BitmapLifecycle.recycleIfNotIn(orig, warpedOrig)
                 warpedOrig
             }
             val filteredFile = File(workingCacheDir(), "page_${page.id}_filtered.jpg")
-            displayBmp = applyFilterOverlayAndSave(sourceBmp, page, preset, filteredFile, keepExtra = origBmp)
+            displayBmp = applyFilterOverlayAndSave(sourceBmp, page, preset, intensity, filteredFile, keepExtra = origBmp)
             publishedDisplayBmp = commitFilteredPage(
                 index = index,
                 preset = preset,
+                intensity = intensity,
                 warpedPath = page.warpedPath,
                 filteredPath = filteredFile.absolutePath,
                 displayBmp = displayBmp
@@ -349,10 +477,56 @@ internal class PageEditCoordinator(
         }
     }
 
-    private fun applyFilterOverlayAndSave(
+    private suspend fun renderFilterToDiskOnly(
+        page: ScannedPage,
+        preset: FilterPreset,
+        intensity: Int
+    ): File {
+        var origBmp: Bitmap? = null
+        var sourceBmp: Bitmap? = null
+        var filteredBase: Bitmap? = null
+        var finalBitmap: Bitmap? = null
+        val filteredFile = File(workingCacheDir(), "page_${page.id}_filtered.jpg")
+        try {
+            sourceBmp = page.warpedPath?.let {
+                VisionEngine.decodeFileSampled(it, ScanEnhancer.PREVIEW_MAX_SIDE_PX)
+            } ?: run {
+                val orig = VisionEngine.decodeFileSampled(page.originalPath, ScanEnhancer.PREVIEW_MAX_SIDE_PX)
+                    ?: throw IllegalStateException("Falta imagen de origen.")
+                origBmp = orig
+                val warpedOrig = withContext(Dispatchers.Default) {
+                    VisionEngine.warpPerspective(orig, page.quad, page.rotationDegrees)
+                }
+                BitmapLifecycle.recycleIfNotIn(orig, warpedOrig)
+                warpedOrig
+            }
+            filteredBase = withContext(Dispatchers.Default) {
+                ScanEnhancer.enhance(
+                    bitmap = sourceBmp,
+                    preset = preset,
+                    intensity = intensity,
+                    brightnessOffset = page.brightnessOffset,
+                    contrastScale = page.contrastScale,
+                    maxLongSidePx = ScanEnhancer.PREVIEW_MAX_SIDE_PX
+                )
+            }
+            finalBitmap = BitmapOverlayRenderer.applyOverlays(filteredBase, page.signatureStrokes, page.watermarkText)
+            VisionEngine.saveBitmapJpeg(finalBitmap, filteredFile, 90)
+            return filteredFile
+        } finally {
+            val activeUiBitmaps = uiState.value.pages.mapNotNull { it.displayBitmap }.toTypedArray()
+            BitmapLifecycle.recycleIfNotIn(origBmp, *activeUiBitmaps)
+            BitmapLifecycle.recycleIfNotIn(sourceBmp, origBmp, *activeUiBitmaps)
+            BitmapLifecycle.recycleIfNotIn(filteredBase, origBmp, sourceBmp, *activeUiBitmaps)
+            BitmapLifecycle.recycleIfNotIn(finalBitmap, origBmp, sourceBmp, filteredBase, *activeUiBitmaps)
+        }
+    }
+
+    private suspend fun applyFilterOverlayAndSave(
         baseBmp: Bitmap,
         page: ScannedPage,
         preset: FilterPreset,
+        intensity: Int,
         filteredFile: File,
         keepExtra: Bitmap?
     ): Bitmap {
@@ -360,7 +534,16 @@ internal class PageEditCoordinator(
         var finalBitmap: Bitmap? = null
         var displayBmp: Bitmap? = null
         try {
-            filteredBase = VisionEngine.applyFilter(baseBmp, preset, page.brightnessOffset, page.contrastScale)
+            filteredBase = withContext(Dispatchers.Default) {
+                ScanEnhancer.enhance(
+                    bitmap = baseBmp,
+                    preset = preset,
+                    intensity = intensity,
+                    brightnessOffset = page.brightnessOffset,
+                    contrastScale = page.contrastScale,
+                    maxLongSidePx = ScanEnhancer.PREVIEW_MAX_SIDE_PX
+                )
+            }
             BitmapLifecycle.recycleIfNotIn(baseBmp, keepExtra, filteredBase)
 
             finalBitmap = BitmapOverlayRenderer.applyOverlays(filteredBase, page.signatureStrokes, page.watermarkText)
@@ -380,6 +563,7 @@ internal class PageEditCoordinator(
     private fun commitFilteredPage(
         index: Int,
         preset: FilterPreset,
+        intensity: Int,
         warpedPath: String?,
         filteredPath: String,
         displayBmp: Bitmap
@@ -398,6 +582,7 @@ internal class PageEditCoordinator(
                 index,
                 current.copy(
                     filterPreset = preset,
+                    filterIntensity = intensity,
                     warpedPath = warpedPath,
                     filteredPath = filteredPath,
                     displayBitmap = displayBmp,
@@ -408,124 +593,6 @@ internal class PageEditCoordinator(
             )
         }
         return published
-    }
-
-    fun enhanceActivePageOnline() {
-        val stateSnapshot = uiState.value
-        if (stateSnapshot.settings.appMode != AppOperationMode.ONLINE) {
-            uiState.update { it.copy(onlineStatusMessage = app.getString(R.string.vm_online_mode_required)) }
-            return
-        }
-        if (!stateSnapshot.settings.onlineEnabled) {
-            uiState.update { it.copy(onlineStatusMessage = app.getString(R.string.vm_online_disabled)) }
-            return
-        }
-        val endpoint = stateSnapshot.settings.customEnhanceUrl.trim()
-        if (!endpoint.startsWith("https://")) {
-            uiState.update { it.copy(onlineStatusMessage = app.getString(R.string.vm_online_bad_url)) }
-            return
-        }
-        val index = stateSnapshot.activePageIndex
-        val page = stateSnapshot.pages.getOrNull(index) ?: return
-        val sourcePath = page.filteredPath ?: page.warpedPath ?: page.originalPath
-        ocrCoordinator.cancelBackgroundOcr(page.id)
-
-        onlineEnhanceJob?.cancel()
-        onlineEnhanceJob = scope.launch(Dispatchers.IO) {
-            runOnlineEnhanceJob(page.id, index, sourcePath, endpoint)
-        }
-    }
-
-    private suspend fun runOnlineEnhanceJob(pageId: Long, index: Int, sourcePath: String, endpoint: String) {
-        uiState.update {
-            it.copy(isConnectionActive = true, isEnhancingOnline = true, onlineStatusMessage = app.getString(R.string.vm_online_sending))
-        }
-        try {
-            val strippedBytes = encodeSanitizedJpeg(sourcePath)
-            when (val result = onlineServices.enhancePageRemote(strippedBytes, endpoint)) {
-                is OnlineActionResult.Success -> applyEnhancedResult(pageId, index, result)
-                is OnlineActionResult.Failed -> uiState.update { it.copy(onlineStatusMessage = result.reason) }
-            }
-        } catch (_: CancellationException) {
-            uiState.update { it.copy(onlineStatusMessage = app.getString(R.string.vm_online_cancelled)) }
-        } catch (t: Throwable) {
-            Log.e(TAG, "Error en enhanceActivePageOnline", t)
-            uiState.update { it.copy(onlineStatusMessage = app.getString(R.string.vm_online_failed)) }
-        } finally {
-            uiState.update { it.copy(isEnhancingOnline = false, isConnectionActive = onlineServices.isConnectionActive) }
-        }
-    }
-
-    private fun encodeSanitizedJpeg(sourcePath: String): ByteArray {
-        val localBmp = VisionEngine.decodeFileFullResSafe(sourcePath, 2400)
-            ?: throw IllegalStateException(app.getString(R.string.vm_online_no_image))
-        val out = ByteArrayOutputStream()
-        try {
-            check(!localBmp.isRecycled) { "Bitmap liberado antes de enviar en línea." }
-            localBmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
-        } finally {
-            BitmapLifecycle.recycleIfNotIn(localBmp)
-        }
-        return JpegMetadataSanitizer.stripExifMetadata(out.toByteArray())
-    }
-
-    private fun applyEnhancedResult(pageId: Long, index: Int, result: OnlineActionResult.Success) {
-        val payload = result.payloadBytes
-        val enhancedBmp = if (payload != null) BitmapFactory.decodeByteArray(payload, 0, payload.size) else null
-        if (enhancedBmp == null) {
-            uiState.update { it.copy(onlineStatusMessage = app.getString(R.string.vm_online_bad_image)) }
-            return
-        }
-        val warpedFile = File(workingCacheDir(), "page_${pageId}_warped.jpg")
-        val filteredFile = File(workingCacheDir(), "page_${pageId}_filtered.jpg")
-        val displayBmp = try {
-            VisionEngine.saveBitmapJpeg(enhancedBmp, warpedFile, 92)
-            VisionEngine.saveBitmapJpeg(enhancedBmp, filteredFile, 92)
-            VisionEngine.downscaleToMaxSide(enhancedBmp, VisionEngine.UI_DISPLAY_MAX_SIDE_PX)
-        } catch (t: Throwable) {
-            BitmapLifecycle.recycleIfNotIn(enhancedBmp)
-            throw t
-        }
-        BitmapLifecycle.recycleIfNotIn(enhancedBmp, displayBmp)
-
-        var committedRevision = 0L
-        var installed = false
-        DisplayBitmapWindowManager.updateAndTrimWindow(uiState) { s ->
-            val current = s.pages.getOrNull(index) ?: return@updateAndTrimWindow s
-            committedRevision = current.editRevision + 1L
-            installed = true
-            updatePageAt(
-                s.copy(onlineStatusMessage = result.message),
-                index,
-                current.copy(
-                    warpedPath = warpedFile.absolutePath,
-                    filteredPath = filteredFile.absolutePath,
-                    displayBitmap = displayBmp,
-                    displayIsFiltered = true,
-                    ocrResult = null,
-                    editRevision = committedRevision
-                )
-            )
-        }
-        if (!installed) {
-            DisplayBitmapWindowManager.recycleUnpublished(displayBmp, uiState)
-        }
-        draftCoordinator.persistDraftSnapshot()
-        refreshEstimatedSize()
-        if (uiState.value.save.includeOcr && committedRevision > 0L) {
-            ocrCoordinator.scheduleBackgroundOcr(pageId, filteredFile, committedRevision)
-        }
-    }
-
-    fun cancelOnlineEnhance() {
-        cancelJobs()
-        uiState.update {
-            it.copy(
-                isEnhancingOnline = false,
-                isConnectionActive = false,
-                onlineStatusMessage = app.getString(R.string.vm_online_cancelled)
-            )
-        }
     }
 
     companion object {

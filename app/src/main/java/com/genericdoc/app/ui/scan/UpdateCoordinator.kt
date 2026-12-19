@@ -8,14 +8,12 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.genericdoc.app.BuildConfig
 import com.genericdoc.app.R
-import com.genericdoc.app.data.prefs.AppOperationMode
+import com.genericdoc.app.net.AndroidNetworkCapabilitiesProvider
+import com.genericdoc.app.net.NetworkChecker
 import com.genericdoc.app.online.ApkUpdateVerifier
 import com.genericdoc.app.online.ApkVerifyResult
-import com.genericdoc.app.online.UpdateCheckOutcome
-import com.genericdoc.app.online.UpdateDownloadOutcome
 import com.genericdoc.app.online.UpdatePure
 import com.genericdoc.app.online.UpdateService
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,224 +23,70 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.coroutines.coroutineContext
 
 internal class UpdateCoordinator(
     private val app: Application,
     private val scope: CoroutineScope,
     private val updateService: UpdateService,
-    private val isOtherOnlineActive: () -> Boolean,
-    private val uiState: MutableStateFlow<ScanUiState>,
-    private val onRecordUpdateCheck: (Long) -> Unit = {},
-    private val clockMs: () -> Long = { System.currentTimeMillis() }
+    private val uiState: MutableStateFlow<ScanUiState>
 ) {
-    private var updateCheckJob: Job? = null
-    private var updateDownloadJob: Job? = null
+    private val networkChecker = NetworkChecker(AndroidNetworkCapabilitiesProvider(app))
     private var cleanupJob: Job? = null
-    private var startupUpdateChecked = false
 
-    fun maybeCheckUpdatesOnStartup() {
-        val state = uiState.value
-        if (startupUpdateChecked ||
-            !state.settingsLoaded ||
-            state.settings.appMode != AppOperationMode.ONLINE
-        ) {
-            return
-        }
-        startupUpdateChecked = true
-        if (!state.settings.autoCheckUpdatesEnabled) return
-        val now = clockMs()
-        if (!UpdatePure.shouldRunAutoCheck(now, state.settings.lastUpdateCheckAt)) return
-        checkForUpdates(manual = false)
-    }
+    private val controller = UpdateFlowController(
+        scope = scope,
+        updateService = updateService,
+        networkChecker = networkChecker,
+        uiState = uiState,
+        strings = UpdateFlowStrings(
+            checking = app.getString(R.string.settings_updates_checking),
+            cancelled = app.getString(R.string.vm_op_cancelled),
+            noCompatibleApk = app.getString(R.string.update_no_compatible_apk),
+            upToDate = app.getString(R.string.update_up_to_date),
+            downloadProgressIndeterminate = app.getString(R.string.update_download_progress_indeterminate),
+            downloadProgress = { pct -> app.getString(R.string.update_download_progress, pct) },
+            noConnectionMessage = app.getString(R.string.update_no_connection_body),
+            networkLostMessage = app.getString(R.string.update_network_lost_body),
+            hostBlocked = app.getString(R.string.update_error_host_blocked),
+            invalidApk = app.getString(R.string.update_error_invalid_apk)
+        ),
+        currentVersionName = BuildConfig.VERSION_NAME,
+        supportedAbis = { Build.SUPPORTED_ABIS.toList() },
+        destinationDirProvider = { ApkUpdateVerifier.updatesDir(app.cacheDir) },
+        onVerifiedApk = { file -> verifyAndInstall(file) },
+        onCleanupStaleApks = {
+            scope.launch(Dispatchers.IO) {
+                ApkUpdateVerifier.cleanupStaleUpdateApks(app.cacheDir)
+            }
+        },
+        onOpenWifiSettings = ::launchWifiSettings,
+        onOpenExternalUrl = ::launchExternalBrowser
+    )
 
-    fun checkForUpdates(manual: Boolean = true) {
-        if (uiState.value.settings.appMode != AppOperationMode.ONLINE) {
-            if (manual) {
-                uiState.update {
-                    it.copy(
-                        update = it.update.copy(
-                            statusMessage = app.getString(R.string.vm_online_mode_required)
-                        )
-                    )
-                }
-            }
-            return
-        }
-        updateCheckJob?.cancel()
-        updateCheckJob = scope.launch {
-            val currentJob = coroutineContext[Job]
-            uiState.update {
-                it.copy(
-                    isConnectionActive = true,
-                    update = it.update.copy(
-                        isChecking = true,
-                        statusMessage = if (manual) app.getString(R.string.settings_updates_checking) else it.update.statusMessage
-                    )
-                )
-            }
-            try {
-                val outcome = updateService.checkForUpdates(
-                    currentVersionName = BuildConfig.VERSION_NAME,
-                    supportedAbis = Build.SUPPORTED_ABIS.toList()
-                )
-                if (updateCheckJob !== currentJob) return@launch
-                onRecordUpdateCheck(clockMs())
-                handleCheckOutcome(outcome, manual)
-            } catch (_: CancellationException) {
-                if (updateCheckJob === currentJob) {
-                    uiState.update {
-                        it.copy(
-                            update = it.update.copy(
-                                statusMessage = if (manual) app.getString(R.string.vm_op_cancelled) else null
-                            )
-                        )
-                    }
-                }
-            } finally {
-                if (updateCheckJob === currentJob) {
-                    uiState.update {
-                        it.copy(
-                            isConnectionActive = isOtherOnlineActive() || updateService.isConnectionActive,
-                            update = it.update.copy(isChecking = false)
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    private fun handleCheckOutcome(outcome: UpdateCheckOutcome, manual: Boolean) {
-        when (outcome) {
-            is UpdateCheckOutcome.UpdateAvailable -> {
-                val incompatMsg = if (!outcome.compatibleApkAvailable) {
-                    app.getString(R.string.update_no_compatible_apk)
-                } else {
-                    null
-                }
-                uiState.update {
-                    it.copy(
-                        update = it.update.copy(
-                            statusMessage = incompatMsg,
-                            availableUpdate = outcome,
-                            downloadProgress = null,
-                            downloadedBytes = 0L,
-                            totalBytes = 0L,
-                            downloadedApkPath = null,
-                            downloadedDisplayLocation = null,
-                            pendingInstallApkPath = null,
-                            awaitingInstallPermission = false
-                        )
-                    )
-                }
-            }
-            UpdateCheckOutcome.UpToDate -> {
-                uiState.update {
-                    it.copy(
-                        update = it.update.copy(
-                            statusMessage = if (manual) app.getString(R.string.update_up_to_date) else null,
-                            availableUpdate = null
-                        )
-                    )
-                }
-            }
-            is UpdateCheckOutcome.Failed -> {
-                uiState.update {
-                    it.copy(
-                        update = it.update.copy(
-                            statusMessage = if (manual || outcome.isRateLimited) outcome.reason else null
-                        )
-                    )
-                }
-            }
-        }
-    }
+    fun checkForUpdates() = controller.requestCheckForUpdates()
+    fun confirmMeteredCheck() = controller.confirmMeteredCheck()
+    fun dismissMeteredCheck() = controller.dismissMeteredCheck()
+    fun dismissNoConnectionDialog() = controller.dismissNoConnectionDialog()
+    fun openWifiSettings() = controller.openWifiSettings()
 
     fun downloadAvailableUpdate() {
-        if (uiState.value.settings.appMode != AppOperationMode.ONLINE) return
-        val available = uiState.value.update.availableUpdate ?: return
-        val asset = available.asset ?: return
-
         cleanupJob?.cancel()
-        updateDownloadJob?.cancel()
-        updateDownloadJob = scope.launch {
-            val currentJob = coroutineContext[Job]
-            uiState.update {
-                it.copy(
-                    isConnectionActive = true,
-                    update = it.update.copy(
-                        isDownloading = true,
-                        downloadProgress = null,
-                        downloadedBytes = 0L,
-                        totalBytes = asset.sizeBytes,
-                        downloadedApkPath = null,
-                        downloadedDisplayLocation = null,
-                        pendingInstallApkPath = null,
-                        awaitingInstallPermission = false,
-                        statusMessage = app.getString(R.string.update_download_progress_indeterminate)
-                    )
-                )
-            }
-            try {
-                val downloadDir = ApkUpdateVerifier.updatesDir(app.cacheDir).apply { mkdirs() }
-                val outcome = updateService.downloadUpdate(
-                    asset = asset,
-                    expectedSha256 = available.expectedSha256,
-                    destinationDir = downloadDir
-                ) { downloaded, total ->
-                    if (updateDownloadJob !== currentJob) return@downloadUpdate
-                    reportDownloadProgress(downloaded, total)
-                }
-                if (updateDownloadJob !== currentJob) return@launch
-                when (outcome) {
-                    is UpdateDownloadOutcome.Success -> verifyAndInstall(outcome.file)
-                    is UpdateDownloadOutcome.Failed -> {
-                        uiState.update { state ->
-                            state.copy(update = state.update.copy(statusMessage = outcome.reason))
-                        }
-                    }
-                }
-            } catch (_: CancellationException) {
-                if (updateDownloadJob === currentJob) {
-                    uiState.update {
-                        it.copy(update = it.update.copy(statusMessage = app.getString(R.string.vm_op_cancelled)))
-                    }
-                }
-            } finally {
-                if (updateDownloadJob === currentJob) {
-                    uiState.update {
-                        it.copy(
-                            isConnectionActive = isOtherOnlineActive() || updateService.isConnectionActive,
-                            update = it.update.copy(isDownloading = false)
-                        )
-                    }
-                }
-            }
-        }
+        controller.requestDownloadUpdate(allowMetered = false)
     }
 
-    private fun reportDownloadProgress(downloaded: Long, total: Long) {
-        val fraction = if (total > 0L) {
-            (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-        } else {
-            null
-        }
-        val progressText = if (fraction != null) {
-            app.getString(R.string.update_download_progress, (fraction * 100f).toInt())
-        } else {
-            app.getString(R.string.update_download_progress_indeterminate)
-        }
-        uiState.update { state ->
-            state.copy(
-                update = state.update.copy(
-                    downloadProgress = fraction,
-                    downloadedBytes = downloaded,
-                    totalBytes = total,
-                    statusMessage = progressText
-                )
-            )
-        }
+    fun confirmMeteredDownload() {
+        cleanupJob?.cancel()
+        controller.confirmMeteredDownload()
     }
+
+    fun dismissMeteredDownload() = controller.dismissMeteredDownload()
+
+    fun confirmMidDownloadMetered() {
+        cleanupJob?.cancel()
+        controller.confirmMidDownloadMetered()
+    }
+
+    fun dismissMidDownloadMetered() = controller.dismissMidDownloadMetered()
 
     private suspend fun verifyAndInstall(apkFile: File) {
         val verification = withContext(Dispatchers.IO) {
@@ -328,6 +172,36 @@ internal class UpdateCoordinator(
         }
     }
 
+    private fun launchWifiSettings() {
+        val intent = Intent(Settings.ACTION_WIFI_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val opened = runCatching {
+            app.startActivity(intent)
+            true
+        }.getOrDefault(false)
+        if (!opened) {
+            uiState.update {
+                it.copy(update = it.update.copy(statusMessage = app.getString(R.string.update_error_settings_unavailable)))
+            }
+        }
+    }
+
+    private fun launchExternalBrowser(url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val opened = runCatching {
+            app.startActivity(intent)
+            true
+        }.getOrDefault(false)
+        if (!opened) {
+            uiState.update {
+                it.copy(update = it.update.copy(statusMessage = app.getString(R.string.update_error_browser_unavailable)))
+            }
+        }
+    }
+
     private fun canRequestPackageInstalls(): Boolean {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
             app.packageManager.canRequestPackageInstalls()
@@ -400,68 +274,13 @@ internal class UpdateCoordinator(
         }
     }
 
-    fun cancelUpdateCheck() {
-        updateCheckJob?.cancel()
-    }
-
-    fun cancelUpdateDownload() {
-        updateDownloadJob?.cancel()
-    }
-
-    fun dismissUpdateDialog() {
-        updateDownloadJob?.cancel()
-        val hadPending = uiState.value.update.pendingInstallApkPath != null
-        uiState.update {
-            it.copy(
-                update = it.update.copy(
-                    availableUpdate = null,
-                    isDownloading = false,
-                    downloadProgress = null,
-                    downloadedBytes = 0L,
-                    totalBytes = 0L,
-                    downloadedApkPath = null,
-                    pendingInstallApkPath = null,
-                    awaitingInstallPermission = false
-                )
-            )
-        }
-        if (hadPending) {
-            scope.launch(Dispatchers.IO) {
-                ApkUpdateVerifier.cleanupStaleUpdateApks(app.cacheDir)
-            }
-        }
-    }
-
-    fun openUpdateExternalUrl(url: String) {
-        if (!com.genericdoc.app.net.NetworkGate.isOnline()) {
-            uiState.update {
-                it.copy(update = it.update.copy(statusMessage = app.getString(R.string.vm_online_mode_required)))
-            }
-            return
-        }
-        if (!UpdatePure.isAllowedHttpsUrl(url)) {
-            uiState.update {
-                it.copy(update = it.update.copy(statusMessage = app.getString(R.string.update_error_host_blocked)))
-            }
-            return
-        }
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        val opened = runCatching {
-            app.startActivity(intent)
-            true
-        }.getOrDefault(false)
-        if (!opened) {
-            uiState.update {
-                it.copy(update = it.update.copy(statusMessage = app.getString(R.string.update_error_browser_unavailable)))
-            }
-        }
-    }
+    fun cancelUpdateCheck() = controller.cancelUpdateCheck()
+    fun cancelUpdateDownload() = controller.cancelUpdateDownload()
+    fun dismissUpdateDialog() = controller.dismissUpdateDialog()
+    fun openUpdateExternalUrl(url: String) = controller.openExternalUrl(url)
 
     fun cancelJobs() {
-        updateCheckJob?.cancel()
-        updateDownloadJob?.cancel()
+        controller.cancelJobs()
     }
 
     companion object {

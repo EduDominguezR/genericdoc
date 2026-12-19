@@ -11,12 +11,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,17 +34,15 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -63,7 +62,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.genericdoc.app.BuildConfig
 import com.genericdoc.app.R
-import com.genericdoc.app.data.prefs.AppOperationMode
 import com.genericdoc.app.export.ExportFormat
 import com.genericdoc.app.export.PdfPageSize
 import com.genericdoc.app.export.QrMatrixEncoder
@@ -73,7 +71,6 @@ import com.genericdoc.app.ui.components.PrivacyLocalPill
 import com.genericdoc.app.ui.components.SegmentedOptionRow
 import com.genericdoc.app.ui.components.SurfaceCard
 import com.genericdoc.app.ui.scan.ScanUiState
-import com.genericdoc.app.ui.theme.AmberWarning
 import com.genericdoc.app.ui.theme.ThemeMode
 import com.genericdoc.app.vision.CaptureQuality
 import com.genericdoc.app.vision.PdfCompression
@@ -88,12 +85,8 @@ fun SettingsScreen(
     onSelectDefaultPageSize: (PdfPageSize) -> Unit,
     onSelectDefaultFormat: (ExportFormat) -> Unit,
     onToggleDefaultOcr: (Boolean) -> Unit,
-    onToggleOnlineEnabled: (Boolean) -> Unit,
-    onCustomEnhanceUrlChange: (String) -> Unit,
     onToggleGenericDocStamp: (Boolean) -> Unit,
     onOpenTutorial: () -> Unit,
-    onSelectAppMode: (AppOperationMode) -> Unit = {},
-    onToggleAutoCheckUpdates: (Boolean) -> Unit = {},
     onCheckUpdatesNow: () -> Unit = {},
     onCancelUpdateCheck: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -142,25 +135,15 @@ fun SettingsScreen(
 
             SettingsSectionHeader(title = stringResource(R.string.settings_section_more))
             TutorialShortcutCard(onOpenTutorial = onOpenTutorial)
-            ConnectionSettingsCard(
-                state = state,
-                onSelectAppMode = onSelectAppMode,
-                onToggleOnlineEnabled = onToggleOnlineEnabled,
-                onCustomEnhanceUrlChange = onCustomEnhanceUrlChange
-            )
-            if (state.isOnlineModeEffective) {
-                UpdatesSettingsCard(
-                    state = state,
-                    onToggleAutoCheckUpdates = onToggleAutoCheckUpdates,
-                    onCheckUpdatesNow = onCheckUpdatesNow,
-                    onCancelUpdateCheck = onCancelUpdateCheck
-                )
-            }
             AdvancedSettingsCard(
                 genericDocStampEnabled = state.settings.genericDocStampEnabled,
                 onToggleGenericDocStamp = onToggleGenericDocStamp
             )
-            AboutVersionCard(appMode = state.settings.appMode)
+            AboutVersionCard(
+                state = state,
+                onCheckUpdatesNow = onCheckUpdatesNow,
+                onCancelUpdateCheck = onCancelUpdateCheck
+            )
             PrivacyLocalPill()
         }
     }
@@ -317,168 +300,6 @@ private fun TutorialShortcutCard(onOpenTutorial: () -> Unit) {
 }
 
 @Composable
-private fun ConnectionSettingsCard(
-    state: ScanUiState,
-    onSelectAppMode: (AppOperationMode) -> Unit,
-    onToggleOnlineEnabled: (Boolean) -> Unit,
-    onCustomEnhanceUrlChange: (String) -> Unit
-) {
-    var enhanceUrlDraft by remember(state.settings.customEnhanceUrl) { mutableStateOf(state.settings.customEnhanceUrl) }
-    val modeLabels = AppOperationMode.entries.associateWith { stringResource(it.labelRes) }
-    SettingsCardContainer(spacingDp = 10) {
-        SettingsRowHeader(
-            icon = Icons.Rounded.Shield,
-            title = stringResource(R.string.settings_connection_title),
-            value = stringResource(
-                if (state.settings.appMode == AppOperationMode.OFFLINE) {
-                    R.string.app_mode_offline
-                } else {
-                    R.string.app_mode_online
-                }
-            )
-        )
-        Text(
-            text = stringResource(R.string.settings_app_mode_label),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        SegmentedOptionRow(
-            options = AppOperationMode.entries,
-            selectedOption = state.settings.appMode,
-            labelFor = { modeLabels.getValue(it) },
-            onSelect = onSelectAppMode,
-            modifier = Modifier.testTag("settings_app_mode_row")
-        )
-        if (state.settings.appMode == AppOperationMode.OFFLINE) {
-            SurfaceCard(cornerRadius = 14.dp, containerColor = MaterialTheme.colorScheme.surfaceVariant) {
-                Text(
-                    text = stringResource(R.string.settings_app_mode_offline_info),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-        } else {
-            if (state.isConnectionActive) ActiveConnectionBanner()
-            OnlineEnhanceControls(
-                onlineEnabled = state.settings.onlineEnabled,
-                enhanceUrlDraft = enhanceUrlDraft,
-                onlineStatusMessage = state.onlineStatusMessage,
-                onToggleOnlineEnabled = onToggleOnlineEnabled,
-                onUrlChanged = {
-                    enhanceUrlDraft = it
-                    onCustomEnhanceUrlChange(it)
-                }
-            )
-        }
-    }
-}
-
-@Composable
-private fun UpdatesSettingsCard(
-    state: ScanUiState,
-    onToggleAutoCheckUpdates: (Boolean) -> Unit,
-    onCheckUpdatesNow: () -> Unit,
-    onCancelUpdateCheck: () -> Unit
-) {
-    SettingsCardContainer(spacingDp = 10) {
-        SettingsRowHeader(
-            icon = Icons.Rounded.SystemUpdate,
-            title = stringResource(R.string.settings_updates_title),
-            value = ""
-        )
-        CenteredRow(modifier = Modifier.fillMaxWidth(), spacing = 12.dp) {
-            Text(
-                text = stringResource(R.string.settings_updates_auto_check),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f)
-            )
-            Switch(
-                checked = state.settings.autoCheckUpdatesEnabled,
-                onCheckedChange = onToggleAutoCheckUpdates,
-                modifier = Modifier.testTag("settings_updates_auto_switch")
-            )
-        }
-        if (state.update.isChecking) {
-            ActiveConnectionBanner()
-            OutlinedButton(
-                onClick = onCancelUpdateCheck,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_updates_cancel_button")
-            ) {
-                Text(stringResource(R.string.pdf_tools_cancel))
-            }
-        }
-        Button(
-            onClick = onCheckUpdatesNow,
-            enabled = !state.update.isChecking,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("settings_updates_check_button")
-        ) {
-            Text(
-                stringResource(
-                    if (state.update.isChecking) R.string.settings_updates_checking
-                    else R.string.settings_updates_check_now
-                )
-            )
-        }
-        state.update.statusMessage?.takeIf { it.isNotBlank() }?.let { msg ->
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.testTag("settings_updates_status")
-            )
-        }
-    }
-}
-
-@Composable
-private fun ActiveConnectionBanner() {
-    SurfaceCard(cornerRadius = 14.dp, containerColor = AmberWarning) {
-        CenteredRow(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Icon(Icons.Rounded.Wifi, contentDescription = stringResource(R.string.settings_connection_active), tint = Color(0xFF1A1A1A), modifier = Modifier.size(18.dp))
-            Text(stringResource(R.string.settings_connection_active), style = MaterialTheme.typography.labelLarge, color = Color(0xFF1A1A1A))
-        }
-    }
-}
-
-@Composable
-private fun OnlineEnhanceControls(
-    onlineEnabled: Boolean,
-    enhanceUrlDraft: String,
-    onlineStatusMessage: String?,
-    onToggleOnlineEnabled: (Boolean) -> Unit,
-    onUrlChanged: (String) -> Unit
-) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(stringResource(R.string.settings_enhance_online_title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.settings_enhance_online_subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked = onlineEnabled, onCheckedChange = onToggleOnlineEnabled, modifier = Modifier.testTag("settings_online_switch"))
-    }
-    if (onlineEnabled) {
-        SurfaceCard(cornerRadius = 14.dp, containerColor = MaterialTheme.colorScheme.surfaceVariant) {
-            Text(stringResource(R.string.settings_enhance_online_notice), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(12.dp))
-        }
-        OutlinedTextField(
-            value = enhanceUrlDraft,
-            onValueChange = onUrlChanged,
-            label = { Text(stringResource(R.string.settings_enhance_url_label)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().testTag("online_enhance_url_input")
-        )
-    }
-    onlineStatusMessage?.let { msg ->
-        Text(text = msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-    }
-}
-
-@Composable
 private fun AdvancedSettingsCard(
     genericDocStampEnabled: Boolean,
     onToggleGenericDocStamp: (Boolean) -> Unit
@@ -528,11 +349,14 @@ private fun AdvancedSettingsCard(
 }
 
 @Composable
-private fun AboutVersionCard(appMode: AppOperationMode) {
-    val modeLabel = stringResource(appMode.labelRes)
-    SettingsCardContainer(spacingDp = 8) {
+private fun AboutVersionCard(
+    state: ScanUiState,
+    onCheckUpdatesNow: () -> Unit,
+    onCancelUpdateCheck: () -> Unit
+) {
+    SettingsCardContainer(spacingDp = 10) {
         SettingsRowHeader(
-            icon = Icons.Rounded.Info,
+            icon = Icons.Rounded.SystemUpdate,
             title = stringResource(R.string.settings_about_title),
             value = ""
         )
@@ -540,13 +364,51 @@ private fun AboutVersionCard(appMode: AppOperationMode) {
             text = stringResource(
                 R.string.settings_version_label_format,
                 BuildConfig.VERSION_NAME,
-                BuildConfig.VERSION_CODE,
-                modeLabel
+                BuildConfig.VERSION_CODE
             ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("settings_version_label")
         )
+        if (state.update.isChecking) {
+            OutlinedButton(
+                onClick = onCancelUpdateCheck,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("settings_updates_cancel_button")
+            ) {
+                Text(stringResource(R.string.pdf_tools_cancel))
+            }
+        }
+        Button(
+            onClick = onCheckUpdatesNow,
+            enabled = !state.update.isChecking,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("settings_updates_check_button")
+        ) {
+            if (state.update.isChecking) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onPrimary
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.settings_updates_checking))
+            } else {
+                Text(stringResource(R.string.settings_updates_check_now))
+            }
+        }
+        state.update.statusMessage?.takeIf { it.isNotBlank() }?.let { msg ->
+            Text(
+                text = msg,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("settings_updates_status")
+            )
+        }
     }
 }
 
@@ -581,6 +443,8 @@ private fun SettingsRowHeader(icon: ImageVector, title: String, value: String) {
     CenteredRow(modifier = Modifier.fillMaxWidth(), spacing = 12.dp) {
         GradientIconBadge(icon = icon)
         Text(text = title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-        Text(text = value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+        if (value.isNotBlank()) {
+            Text(text = value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+        }
     }
 }

@@ -1,7 +1,7 @@
 package com.genericdoc.app
 
-import com.genericdoc.app.data.prefs.AppOperationMode
 import com.genericdoc.app.net.NetworkGate
+import com.genericdoc.app.net.NetworkState
 import com.genericdoc.app.online.GitHubUpdateService
 import com.genericdoc.app.online.UpdateAssetInfo
 import com.genericdoc.app.online.UpdateCheckOutcome
@@ -171,19 +171,26 @@ class UpdatePureTest {
     }
 
     @Test
-    fun `GitHubUpdateService blocks checks and downloads when NetworkGate is OFFLINE`() = runBlocking {
-        NetworkGate.resetForTest()
-        NetworkGate.setMode(AppOperationMode.OFFLINE)
+    fun `GitHubUpdateService blocks download when network state is NONE or host is disallowed`() = runBlocking {
         val service = GitHubUpdateService()
-        assertFalse(service.isConnectionActive)
-        val outcome = service.checkForUpdates("1.0", listOf("arm64-v8a"))
-        assertTrue(outcome is UpdateCheckOutcome.Failed)
-        val dlOutcome = service.downloadUpdate(
+        assertFalse(service.isRequestActive)
+        val noNetOutcome = service.downloadUpdate(
             asset = UpdateAssetInfo("GenericDoc-1.1-arm64-v8a.apk", "https://github.com/a.apk"),
             expectedSha256 = "a".repeat(64),
-            destinationDir = tempFolder.newFolder("offline_dl")
+            destinationDir = tempFolder.newFolder("offline_dl"),
+            networkStateProvider = { NetworkState.NONE }
         )
-        assertTrue(dlOutcome is UpdateDownloadOutcome.Failed)
+        assertTrue(noNetOutcome is UpdateDownloadOutcome.NetworkLost)
+
+        val blockedHostOutcome = service.downloadUpdate(
+            asset = UpdateAssetInfo("GenericDoc-1.1-arm64-v8a.apk", "https://evil.example/a.apk"),
+            expectedSha256 = "a".repeat(64),
+            destinationDir = tempFolder.newFolder("blocked_dl"),
+            networkStateProvider = { NetworkState.UNMETERED }
+        )
+        assertTrue(blockedHostOutcome is UpdateDownloadOutcome.Failed)
+        assertFalse(NetworkGate.isAllowedUpdaterUrl("https://evil.example/a.apk"))
+        assertFalse(service.isRequestActive)
     }
 
     @Test

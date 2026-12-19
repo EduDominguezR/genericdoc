@@ -1,7 +1,6 @@
 package com.genericdoc.app
 
-import com.genericdoc.app.data.prefs.AppOperationMode
-import com.genericdoc.app.net.NetworkGate
+import com.genericdoc.app.net.NetworkState
 import com.genericdoc.app.online.GitHubUpdateService
 import com.genericdoc.app.online.UpdateAssetInfo
 import com.genericdoc.app.online.UpdateCheckOutcome
@@ -17,6 +16,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -31,8 +31,6 @@ class GitHubUpdateServiceTest {
 
     @Before
     fun setUp() {
-        NetworkGate.resetForTest()
-        NetworkGate.setMode(AppOperationMode.ONLINE)
         requestCount.set(0)
         server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.start()
@@ -41,27 +39,120 @@ class GitHubUpdateServiceTest {
 
     @After
     fun tearDown() {
-        NetworkGate.resetForTest()
         server.stop(0)
     }
 
     @Test
-    fun `checkForUpdates blocks request with zero HTTP calls when NetworkGate is OFFLINE`() = runBlocking {
-        server.createContext("/latest") { exchange ->
+    fun `downloadUpdate returns NetworkLost with zero HTTP calls when network state is NONE`() = runBlocking {
+        server.createContext("/none.apk") { exchange ->
             requestCount.incrementAndGet()
             exchange.sendResponseHeaders(200, -1)
             exchange.close()
         }
-        NetworkGate.setMode(AppOperationMode.OFFLINE)
 
-        val service = GitHubUpdateService(
-            allowLocalhostHttpForTest = true,
-            releaseUrlOverrideForTest = "$baseUrl/latest"
+        val service = GitHubUpdateService(allowLocalhostHttpForTest = true)
+        val dir = tempFolder.newFolder("none_dl")
+        val asset = UpdateAssetInfo("GenericDoc-2.0.0-arm64-v8a.apk", "$baseUrl/none.apk")
+
+        val outcome = service.downloadUpdate(
+            asset = asset,
+            expectedSha256 = "a".repeat(64),
+            destinationDir = dir,
+            networkStateProvider = { NetworkState.NONE }
         )
-        val outcome = service.checkForUpdates("1.0", listOf("arm64-v8a"))
-        assertTrue(outcome is UpdateCheckOutcome.Failed)
+        assertTrue(outcome is UpdateDownloadOutcome.NetworkLost)
         assertEquals(0, requestCount.get())
-        assertFalse(service.isConnectionActive)
+        assertFalse(service.isRequestActive)
+    }
+
+    @Test
+    fun `downloadUpdate stops and deletes part file when switching from UNMETERED to METERED mid-download`() = runBlocking {
+        val payload = ByteArray(64 * 1024) { 0x5A }
+        val sha = UpdatePure.computeSha256Hex(payload)
+        server.createContext("/switch.apk") { exchange ->
+            requestCount.incrementAndGet()
+            exchange.sendResponseHeaders(200, payload.size.toLong())
+            exchange.responseBody.use { out ->
+                out.write(payload, 0, 16 * 1024)
+                out.flush()
+                out.write(payload, 16 * 1024, payload.size - 16 * 1024)
+            }
+        }
+
+        val checks = AtomicInteger(0)
+        val service = GitHubUpdateService(allowLocalhostHttpForTest = true)
+        val dir = tempFolder.newFolder("switch_dl")
+        val asset = UpdateAssetInfo("GenericDoc-2.0.0-arm64-v8a.apk", "$baseUrl/switch.apk", sizeBytes = payload.size.toLong())
+
+        val outcome = service.downloadUpdate(
+            asset = asset,
+            expectedSha256 = sha,
+            destinationDir = dir,
+            allowMetered = false,
+            networkStateProvider = {
+                if (checks.getAndIncrement() < 2) NetworkState.UNMETERED else NetworkState.METERED
+            }
+        )
+        assertTrue(outcome is UpdateDownloadOutcome.SwitchedToMetered)
+        assertFalse(File(dir, "GenericDoc-2.0.0-arm64-v8a.apk.part").exists())
+        assertFalse(File(dir, "GenericDoc-2.0.0-arm64-v8a.apk").exists())
+    }
+
+    @Test
+    fun `downloadUpdate deletes part file and returns NetworkLost when connection drops mid-download`() = runBlocking {
+        val payload = ByteArray(64 * 1024) { 0x33 }
+        val sha = UpdatePure.computeSha256Hex(payload)
+        server.createContext("/drop.apk") { exchange ->
+            requestCount.incrementAndGet()
+            exchange.sendResponseHeaders(200, payload.size.toLong())
+            exchange.responseBody.use { out ->
+                out.write(payload, 0, 16 * 1024)
+                out.flush()
+                out.write(payload, 16 * 1024, payload.size - 16 * 1024)
+            }
+        }
+
+        val checks = AtomicInteger(0)
+        val service = GitHubUpdateService(allowLocalhostHttpForTest = true)
+        val dir = tempFolder.newFolder("drop_dl")
+        val asset = UpdateAssetInfo("GenericDoc-2.0.0-arm64-v8a.apk", "$baseUrl/drop.apk", sizeBytes = payload.size.toLong())
+
+        val outcome = service.downloadUpdate(
+            asset = asset,
+            expectedSha256 = sha,
+            destinationDir = dir,
+            networkStateProvider = {
+                if (checks.getAndIncrement() < 2) NetworkState.UNMETERED else NetworkState.NONE
+            }
+        )
+        assertTrue(outcome is UpdateDownloadOutcome.NetworkLost)
+        assertFalse(File(dir, "GenericDoc-2.0.0-arm64-v8a.apk.part").exists())
+        assertFalse(File(dir, "GenericDoc-2.0.0-arm64-v8a.apk").exists())
+    }
+
+    @Test
+    fun `downloadUpdate succeeds on METERED when allowMetered is true`() = runBlocking {
+        val payload = "valid-metered-apk".toByteArray(Charsets.UTF_8)
+        val sha = UpdatePure.computeSha256Hex(payload)
+        server.createContext("/metered.apk") { exchange ->
+            requestCount.incrementAndGet()
+            exchange.sendResponseHeaders(200, payload.size.toLong())
+            exchange.responseBody.use { it.write(payload) }
+        }
+
+        val service = GitHubUpdateService(allowLocalhostHttpForTest = true)
+        val dir = tempFolder.newFolder("metered_dl")
+        val asset = UpdateAssetInfo("GenericDoc-2.0.0-arm64-v8a.apk", "$baseUrl/metered.apk")
+
+        val outcome = service.downloadUpdate(
+            asset = asset,
+            expectedSha256 = sha,
+            destinationDir = dir,
+            allowMetered = true,
+            networkStateProvider = { NetworkState.METERED }
+        )
+        assertTrue(outcome is UpdateDownloadOutcome.Success)
+        assertEquals(1, requestCount.get())
     }
 
     @Test
@@ -143,5 +234,7 @@ class GitHubUpdateServiceTest {
         val bad = service.downloadUpdate(asset, "0".repeat(64), dir)
         assertTrue(bad is UpdateDownloadOutcome.Failed)
         assertTrue((bad as UpdateDownloadOutcome.Failed).sha256Mismatch)
+        assertFalse(File(dir, "GenericDoc-2.0.0-arm64-v8a.apk.part").exists())
     }
 }
+

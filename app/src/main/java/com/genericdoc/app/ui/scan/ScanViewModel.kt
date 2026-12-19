@@ -11,14 +11,12 @@ import com.genericdoc.app.data.local.AppDatabase
 import com.genericdoc.app.data.local.DocumentListItem
 import com.genericdoc.app.data.local.DocumentRepository
 import com.genericdoc.app.data.local.DraftBatchStore
-import com.genericdoc.app.data.prefs.AppOperationMode
 import com.genericdoc.app.data.prefs.SettingsRepository
 import com.genericdoc.app.export.ExportFormat
 import com.genericdoc.app.export.PdfPageSize
 import com.genericdoc.app.export.defaultDocumentName
 import com.genericdoc.app.ocr.OcrEngine
 import com.genericdoc.app.ocr.TessdataManager
-import com.genericdoc.app.online.OnlineServices
 import com.genericdoc.app.online.OnlineServicesProvider
 import com.genericdoc.app.online.UpdateService
 import com.genericdoc.app.ui.theme.ThemeMode
@@ -44,7 +42,6 @@ import java.util.concurrent.atomic.AtomicLong
 
 class ScanViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsRepository = SettingsRepository(application)
-    private val onlineServices: OnlineServices = OnlineServicesProvider.create(application)
     private val updateService: UpdateService = OnlineServicesProvider.createUpdateService(application)
     private val documentRepository = DocumentRepository(
         context = application,
@@ -58,11 +55,7 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
     private val _cameraLiveState = MutableStateFlow(CameraLiveState())
     val cameraLiveState: StateFlow<CameraLiveState> = _cameraLiveState.asStateFlow()
 
-    private val _uiState = MutableStateFlow(
-        ScanUiState(
-            isConnectionActive = onlineServices.isConnectionActive
-        )
-    )
+    private val _uiState = MutableStateFlow(ScanUiState())
     val uiState: StateFlow<ScanUiState> = _uiState.asStateFlow()
 
     val themeModeFlow: StateFlow<ThemeMode> = settingsRepository.settingsFlow
@@ -113,7 +106,6 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
     private val editCoordinator: PageEditCoordinator = PageEditCoordinator(
         app = application,
         scope = viewModelScope,
-        onlineServices = onlineServices,
         ocrCoordinator = ocrCoordinator,
         draftCoordinator = draftCoordinator,
         uiState = _uiState,
@@ -145,9 +137,7 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
         app = application,
         scope = viewModelScope,
         updateService = updateService,
-        isOtherOnlineActive = { onlineServices.isConnectionActive },
-        uiState = _uiState,
-        onRecordUpdateCheck = { ts -> settingsCoordinator.setLastUpdateCheckAt(ts) }
+        uiState = _uiState
     )
 
     init {
@@ -194,7 +184,6 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun dismissUiError() { _uiState.update { it.copy(uiErrorMessage = null) } }
-    fun dismissOnlineStatus() { _uiState.update { it.copy(onlineStatusMessage = null) } }
     fun dismissFirstSaveCelebration() {
         _uiState.update { it.copy(library = it.library.copy(showFirstSaveCelebration = false)) }
     }
@@ -205,43 +194,22 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
     fun setDefaultIncludeOcr(enabled: Boolean) = settingsCoordinator.setDefaultIncludeOcr(enabled)
     fun setCaptureQuality(quality: CaptureQuality) = settingsCoordinator.setCaptureQuality(quality)
     fun setPdfCompression(compression: PdfCompression) = settingsCoordinator.setPdfCompression(compression)
-    fun chooseInitialAppMode(mode: AppOperationMode) {
-        settingsCoordinator.setAppModeDialogShown(true)
-        setAppMode(mode)
-    }
-
-    fun setAppMode(mode: AppOperationMode) {
-        settingsCoordinator.setAppMode(mode)
-        if (mode == AppOperationMode.OFFLINE) {
-            editCoordinator.cancelOnlineEnhance()
-            updateCoordinator.cancelJobs()
-            _uiState.update {
-                it.copy(
-                    isConnectionActive = false,
-                    isEnhancingOnline = false,
-                    onlineStatusMessage = null,
-                    update = it.update.copy(
-                        isChecking = false,
-                        isDownloading = false,
-                        availableUpdate = null,
-                        statusMessage = null
-                    )
-                )
-            }
-        }
-    }
-    fun setOnlineEnabled(enabled: Boolean) = settingsCoordinator.setOnlineEnabled(enabled)
-    fun setCustomEnhanceUrl(url: String) = settingsCoordinator.setCustomEnhanceUrl(url)
     fun completeTutorial() = settingsCoordinator.completeTutorial()
     fun dismissContextualTip(screen: String) = settingsCoordinator.dismissContextualTip(screen)
     fun setGenericDocStampEnabled(enabled: Boolean) = settingsCoordinator.setGenericDocStampEnabled(enabled)
     fun setAutoCaptureEnabled(enabled: Boolean) = settingsCoordinator.setAutoCaptureEnabled(enabled)
-    fun setAutoCheckUpdatesEnabled(enabled: Boolean) = settingsCoordinator.setAutoCheckUpdatesEnabled(enabled)
     fun recordActualCameraResolution(width: Int, height: Int) = settingsCoordinator.recordActualCameraResolution(width, height)
 
-    fun maybeCheckUpdatesOnStartup() = updateCoordinator.maybeCheckUpdatesOnStartup()
-    fun checkForUpdates(manual: Boolean = true) = updateCoordinator.checkForUpdates(manual)
+    fun checkForUpdates() = updateCoordinator.checkForUpdates()
+    fun confirmMeteredCheck() = updateCoordinator.confirmMeteredCheck()
+    fun dismissMeteredCheck() = updateCoordinator.dismissMeteredCheck()
+    fun dismissNoConnectionDialog() = updateCoordinator.dismissNoConnectionDialog()
+    fun openWifiSettings() = updateCoordinator.openWifiSettings()
     fun downloadAvailableUpdate() = updateCoordinator.downloadAvailableUpdate()
+    fun confirmMeteredDownload() = updateCoordinator.confirmMeteredDownload()
+    fun dismissMeteredDownload() = updateCoordinator.dismissMeteredDownload()
+    fun confirmMidDownloadMetered() = updateCoordinator.confirmMidDownloadMetered()
+    fun dismissMidDownloadMetered() = updateCoordinator.dismissMidDownloadMetered()
     fun cancelUpdateCheck() = updateCoordinator.cancelUpdateCheck()
     fun cancelUpdateDownload() = updateCoordinator.cancelUpdateDownload()
     fun installPendingUpdateApk() = updateCoordinator.installPendingUpdateApk()
@@ -290,8 +258,10 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
     fun setWatermarkOnActivePage(text: String) = editCoordinator.setWatermarkOnActivePage(text)
     fun applyEditAndRenderPreview(onComplete: () -> Unit) = editCoordinator.applyEditAndRenderPreview(onComplete)
     fun setFilterPreset(preset: FilterPreset) = editCoordinator.setFilterPreset(preset)
-    fun enhanceActivePageOnline() = editCoordinator.enhanceActivePageOnline()
-    fun cancelOnlineEnhance() = editCoordinator.cancelOnlineEnhance()
+    fun setFilterIntensity(intensity: Int) = editCoordinator.setFilterIntensity(intensity)
+    fun applyFilterToAllPages() = editCoordinator.applyFilterToAllPages()
+    suspend fun generateFilterThumbnail(page: ScannedPage, preset: FilterPreset, intensity: Int): Bitmap? =
+        editCoordinator.generateFilterThumbnail(page, preset, intensity)
 
     fun runPhase0Spike() = spikeRunner.runPhase0Spike()
 

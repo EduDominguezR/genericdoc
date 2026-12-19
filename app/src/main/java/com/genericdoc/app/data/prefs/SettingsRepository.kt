@@ -2,13 +2,13 @@ package com.genericdoc.app.data.prefs
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.genericdoc.app.R
 import com.genericdoc.app.export.ExportFormat
 import com.genericdoc.app.export.PdfPageSize
 import com.genericdoc.app.ui.theme.ThemeMode
@@ -19,11 +19,6 @@ import kotlinx.coroutines.flow.map
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "genericdoc_settings")
 
-enum class AppOperationMode(val labelRes: Int) {
-    OFFLINE(R.string.app_mode_offline),
-    ONLINE(R.string.app_mode_online)
-}
-
 data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val defaultPageSize: PdfPageSize = PdfPageSize.A4,
@@ -32,18 +27,12 @@ data class UserSettings(
     val captureQuality: CaptureQuality = CaptureQuality.MP_12,
     val pdfCompression: PdfCompression = PdfCompression.BALANCED,
     val lastActualResolution: String = "",
-    val appMode: AppOperationMode = AppOperationMode.OFFLINE,
-    val onlineEnabled: Boolean = false,
-    val customEnhanceUrl: String = "",
     val tutorialCompleted: Boolean = false,
     val seenTipCamera: Boolean = false,
     val seenTipEdit: Boolean = false,
     val seenTipSave: Boolean = false,
     val genericDocStampEnabled: Boolean = true,
-    val autoCaptureEnabled: Boolean = false,
-    val autoCheckUpdatesEnabled: Boolean = false,
-    val appModeDialogShown: Boolean = false,
-    val lastUpdateCheckAt: Long = 0L
+    val autoCaptureEnabled: Boolean = false
 )
 
 class SettingsRepository(private val context: Context) {
@@ -55,18 +44,12 @@ class SettingsRepository(private val context: Context) {
         val CAPTURE_QUALITY = stringPreferencesKey("capture_quality")
         val PDF_COMPRESSION = stringPreferencesKey("pdf_compression")
         val LAST_ACTUAL_RESOLUTION = stringPreferencesKey("last_actual_resolution")
-        val APP_MODE = stringPreferencesKey("app_operation_mode")
-        val ONLINE_ENABLED = booleanPreferencesKey("online_enabled")
-        val CUSTOM_ENHANCE_URL = stringPreferencesKey("custom_enhance_url")
         val TUTORIAL_COMPLETED = booleanPreferencesKey("tutorial_completed")
         val SEEN_TIP_CAMERA = booleanPreferencesKey("seen_tip_camera")
         val SEEN_TIP_EDIT = booleanPreferencesKey("seen_tip_edit")
         val SEEN_TIP_SAVE = booleanPreferencesKey("seen_tip_save")
         val GENERICDOC_STAMP_ENABLED = booleanPreferencesKey("genericdoc_stamp_enabled")
         val AUTO_CAPTURE_ENABLED = booleanPreferencesKey("auto_capture_enabled")
-        val AUTO_CHECK_UPDATES_ENABLED = booleanPreferencesKey("auto_check_updates_enabled")
-        val APP_MODE_DIALOG_SHOWN = booleanPreferencesKey("app_mode_dialog_shown")
-        val LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
     }
 
     val settingsFlow: Flow<UserSettings> = context.settingsDataStore.data.map { prefs ->
@@ -88,21 +71,21 @@ class SettingsRepository(private val context: Context) {
                 PdfCompression.entries.firstOrNull { it.name == name }
             } ?: PdfCompression.BALANCED,
             lastActualResolution = prefs[Keys.LAST_ACTUAL_RESOLUTION].orEmpty(),
-            appMode = prefs[Keys.APP_MODE]?.let { name ->
-                AppOperationMode.entries.firstOrNull { it.name == name }
-            } ?: AppOperationMode.OFFLINE,
-            onlineEnabled = prefs[Keys.ONLINE_ENABLED] ?: false,
-            customEnhanceUrl = prefs[Keys.CUSTOM_ENHANCE_URL].orEmpty(),
             tutorialCompleted = prefs[Keys.TUTORIAL_COMPLETED] ?: false,
             seenTipCamera = prefs[Keys.SEEN_TIP_CAMERA] ?: false,
             seenTipEdit = prefs[Keys.SEEN_TIP_EDIT] ?: false,
             seenTipSave = prefs[Keys.SEEN_TIP_SAVE] ?: false,
             genericDocStampEnabled = prefs[Keys.GENERICDOC_STAMP_ENABLED] ?: true,
-            autoCaptureEnabled = prefs[Keys.AUTO_CAPTURE_ENABLED] ?: false,
-            autoCheckUpdatesEnabled = prefs[Keys.AUTO_CHECK_UPDATES_ENABLED] ?: false,
-            appModeDialogShown = prefs[Keys.APP_MODE_DIALOG_SHOWN] ?: false,
-            lastUpdateCheckAt = prefs[Keys.LAST_UPDATE_CHECK_AT] ?: 0L
+            autoCaptureEnabled = prefs[Keys.AUTO_CAPTURE_ENABLED] ?: false
         )
+    }
+
+    suspend fun removeLegacyModeKeys() {
+        runCatching {
+            context.settingsDataStore.edit { prefs ->
+                stripLegacyModeKeys(prefs)
+            }
+        }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
@@ -133,18 +116,6 @@ class SettingsRepository(private val context: Context) {
         context.settingsDataStore.edit { it[Keys.LAST_ACTUAL_RESOLUTION] = resolutionLabel }
     }
 
-    suspend fun setAppMode(mode: AppOperationMode) {
-        context.settingsDataStore.edit { it[Keys.APP_MODE] = mode.name }
-    }
-
-    suspend fun setOnlineEnabled(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.ONLINE_ENABLED] = enabled }
-    }
-
-    suspend fun setCustomEnhanceUrl(url: String) {
-        context.settingsDataStore.edit { it[Keys.CUSTOM_ENHANCE_URL] = url.trim() }
-    }
-
     suspend fun setTutorialCompleted(completed: Boolean) {
         context.settingsDataStore.edit { it[Keys.TUTORIAL_COMPLETED] = completed }
     }
@@ -167,15 +138,36 @@ class SettingsRepository(private val context: Context) {
         context.settingsDataStore.edit { it[Keys.AUTO_CAPTURE_ENABLED] = enabled }
     }
 
-    suspend fun setAutoCheckUpdatesEnabled(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.AUTO_CHECK_UPDATES_ENABLED] = enabled }
-    }
+    companion object {
+        internal val LEGACY_APP_MODE_KEY = stringPreferencesKey("app_operation_mode")
+        internal val LEGACY_ONLINE_ENABLED_KEY = booleanPreferencesKey("online_enabled")
+        internal val LEGACY_CUSTOM_ENHANCE_URL_KEY = stringPreferencesKey("custom_enhance_url")
+        internal val LEGACY_AUTO_CHECK_UPDATES_KEY = booleanPreferencesKey("auto_check_updates_enabled")
+        internal val LEGACY_APP_MODE_DIALOG_SHOWN_KEY = booleanPreferencesKey("app_mode_dialog_shown")
+        internal val LEGACY_LAST_UPDATE_CHECK_AT_KEY = longPreferencesKey("last_update_check_at")
 
-    suspend fun setAppModeDialogShown(shown: Boolean) {
-        context.settingsDataStore.edit { it[Keys.APP_MODE_DIALOG_SHOWN] = shown }
-    }
+        private val LEGACY_KEYS: List<Preferences.Key<*>> = listOf(
+            LEGACY_APP_MODE_KEY,
+            LEGACY_ONLINE_ENABLED_KEY,
+            LEGACY_CUSTOM_ENHANCE_URL_KEY,
+            LEGACY_AUTO_CHECK_UPDATES_KEY,
+            LEGACY_APP_MODE_DIALOG_SHOWN_KEY,
+            LEGACY_LAST_UPDATE_CHECK_AT_KEY
+        )
 
-    suspend fun setLastUpdateCheckAt(timestampMs: Long) {
-        context.settingsDataStore.edit { it[Keys.LAST_UPDATE_CHECK_AT] = timestampMs }
+        /**
+         * Elimina de forma segura las claves antiguas de modos Online/Offline y comprobación automática
+         * sin lanzar excepciones y sin tocar el resto de preferencias del usuario.
+         */
+        fun stripLegacyModeKeys(prefs: MutablePreferences): Boolean {
+            var removedAny = false
+            for (key in LEGACY_KEYS) {
+                if (prefs.contains(key)) {
+                    prefs.remove(key)
+                    removedAny = true
+                }
+            }
+            return removedAny
+        }
     }
 }

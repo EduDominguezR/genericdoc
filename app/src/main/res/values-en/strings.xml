@@ -32,9 +32,9 @@
     <string name="compression_high_desc">Maximum text and graphic detail</string>
 
     <string name="filter_original">Original</string>
-    <string name="filter_enhanced">Enhanced</string>
-    <string name="filter_grayscale">Grayscale</string>
-    <string name="filter_bw">B&amp;W</string>
+    <string name="filter_enhanced">Magic Color</string>
+    <string name="filter_grayscale">Clean Gray</string>
+    <string name="filter_bw">B&amp;W Doc</string>
 
     <!-- Camera tips and warnings -->
     <string name="camera_fixed_tip">Find good light, avoid shadows, and place the page on a plain dark surface</string>
@@ -71,6 +71,7 @@
     <string name="action_delete">Delete</string>
     <string name="action_rename">Rename</string>
     <string name="privacy_local_only">Everything stays on your phone</string>
+    <string name="privacy_updates_disclosure">GenericDoc works offline. It only uses the Internet, when you ask, to check for and install updates. If you are on mobile data, we let you know first.</string>
 
     <!-- Library / Documents -->
     <string name="library_empty_title">Your first page starts here</string>
@@ -127,10 +128,8 @@
 
     <string name="preview_title_pages">Preview (%1$d p.)</string>
     <string name="preview_filter_title">Image filter</string>
-    <string name="preview_online_missing_url">Configure an HTTPS URL in Settings -> Connection first. There is no default server.</string>
-    <string name="preview_online_confirm_body">Only this page (%1$dx%2$d px, EXIF stripped) will be sent via HTTPS to: %3$s</string>
-    <string name="preview_online_send_page">Send page</string>
-    <string name="preview_online_enhance_button">Enhance online (this page only)</string>
+    <string name="edit_filter_intensity">Intensity: %1$d%%</string>
+    <string name="preview_apply_filter_all">Apply to all pages</string>
 
     <!-- Save and Share -->
     <string name="save_title">Save and share</string>
@@ -210,12 +209,6 @@
     <string name="settings_searchable_ocr">Searchable text (OCR)</string>
     <string name="settings_view_tutorial">View tutorial</string>
     <string name="settings_view_tutorial_subtitle">Step-by-step guide on screen and by voice</string>
-    <string name="settings_connection_title">Connection</string>
-    <string name="settings_connection_active">Connection active</string>
-    <string name="settings_enhance_online_title">Enhance online</string>
-    <string name="settings_enhance_online_subtitle">Optional, off by default.</string>
-    <string name="settings_enhance_online_notice">If enabled, the app uses the internet only when you tap Enhance online on a page.</string>
-    <string name="settings_enhance_url_label">Custom HTTPS URL for page enhancement (no default server)</string>
     <string name="settings_advanced_section">Advanced</string>
     <string name="settings_stamp_toggle">GenericDoc Stamp on PDF</string>
     <string name="settings_stamp_description">Adds a small corner QR stamp (%1$s) on the last page so more people learn about the app. You can turn it off.</string>
@@ -337,21 +330,6 @@
     <string name="vm_done_docx">Word document (.docx) created (%1$s).</string>
     <string name="vm_done_pptx">Presentation (.pptx) created with %1$d slide(s).</string>
     <string name="vm_done_xlsx">Excel sheet (.xlsx) created (%1$s).</string>
-    <string name="vm_online_disabled">Online features are disabled.</string>
-    <string name="vm_online_bad_url">Configure a valid HTTPS URL in Settings first.</string>
-    <string name="vm_online_sending">Sending page (EXIF stripped)…</string>
-    <string name="vm_online_no_image">No valid image to send.</string>
-    <string name="vm_online_http_error">Server returned HTTP error %1$d. Local copy kept.</string>
-    <string name="vm_online_empty_response">Server returned an empty response. Local copy kept.</string>
-    <string name="vm_online_success">Page enhanced online successfully.</string>
-    <string name="vm_online_timeout">Request timed out. Local result kept unchanged.</string>
-    <string name="vm_online_no_network">No internet connection. Local result kept.</string>
-    <string name="vm_online_network_unavailable">network unavailable</string>
-    <string name="vm_online_io_error">Connection error (%1$s). Local result kept.</string>
-    <string name="vm_online_https_only">Only secure HTTPS URLs are allowed.</string>
-    <string name="vm_online_bad_image">Server response did not contain a valid image. Local copy kept.</string>
-    <string name="vm_online_cancelled">Request cancelled. Local page kept.</string>
-    <string name="vm_online_failed">Online enhancement failed. Local result kept.</string>
     <string name="vm_export_need_page">Scan at least one page first.</string>
     <string name="vm_export_preparing">Preparing pages and OCR layer…</string>
     <string name="vm_export_ocr_progress">Recognizing text page %1$d/%2$d…</string>
@@ -463,8 +441,7 @@
     <string name="library_share_legacy_skipped_partial">Skipped %1$d older document(s); their full files are in Downloads/GenericDoc.</string>
     <string name="pdf_editor_metadata_sync_error">The PDF was saved, but updating its Library details failed: %1$s</string>
     <string name="settings_updates_title">Updates</string>
-    <string name="settings_updates_auto_check">Check for updates on app launch (uses internet)</string>
-    <string name="settings_updates_check_now">Check now</string>
+    <string name="settings_updates_check_now">Check for updates</string>
     <string name="settings_updates_checking">Checking for updates…</string>
     <string name="update_up_to_date">You already have the latest version</string>
     <string name="update_no_compatible_apk">No compatible APK found in this release</string>
@@ -477,25 +454,28 @@
     <string name="update_error_host_blocked">URL blocked: only HTTPS to GitHub is allowed.</string>
     <string name="update_error_browser_unavailable">No browser found to open the link.</string>
     <string name="update_error_failed">Could not check for updates.</string>
+    <string name="update_error_timeout">Connection to GitHub timed out.</string>
+    <string name="update_error_no_real_connection">No real Internet connection. Check your network and try again.</string>
+    <string name="update_error_network_unavailable">Network unavailable</string>
+    <string name="update_error_io">Network error while checking for updates (%1$s).</string>
+    <string name="update_no_connection_title">No connection</string>
+    <string name="update_no_connection_body">No connection. Connect to a Wi-Fi network to check for updates.</string>
+    <string name="update_open_wifi_settings_action">Open Wi-Fi settings</string>
+    <string name="update_metered_check_title">Mobile data active</string>
+    <string name="update_metered_check_body">You are using mobile data. Checking for updates uses very little data. Continue?</string>
+    <string name="update_metered_continue_action">Continue</string>
+    <string name="update_metered_download_title">Download on mobile data</string>
+    <string name="update_metered_download_body">The download is %1$s MB and will use your mobile data. Download now?</string>
+    <string name="update_metered_download_action">Download</string>
+    <string name="update_wait_for_wifi_action">Wait for Wi-Fi</string>
+    <string name="update_mid_download_metered_title">Switched to mobile data</string>
+    <string name="update_mid_download_metered_body">Wi-Fi was lost and you are now on mobile data. The download is %1$s MB. Continue using mobile data?</string>
+    <string name="update_network_lost_body">Connection was lost. The download was cancelled and the partial file was deleted.</string>
     <string name="update_download_progress">Downloading update (%1$d %%)…</string>
     <string name="update_download_progress_indeterminate">Downloading update…</string>
     <string name="update_error_missing_sha256">No SHA-256 checksum was found to verify the APK.</string>
     <string name="update_error_sha256_mismatch">SHA-256 verification failed. The downloaded file was deleted.</string>
     <string name="update_error_file_too_large">The APK file exceeds the maximum allowed size.</string>
-    <string name="app_mode_offline">Offline</string>
-    <string name="app_mode_online">Online</string>
-    <string name="app_mode_chip_offline">Offline mode</string>
-    <string name="app_mode_chip_online">Online mode</string>
-    <string name="app_mode_dialog_title">App mode</string>
-    <string name="app_mode_offline_desc">Everything works 100% locally on your device (scanning, OCR, PDF, and library without internet).</string>
-    <string name="app_mode_online_desc">Enables optional internet features (GitHub updates and remote HTTPS enhancement on your server).</string>
-    <string name="settings_app_mode_label">Operation mode</string>
-    <string name="settings_app_mode_offline_info">GenericDoc works offline by default and makes no connections in Offline mode. It declares the Internet permission solely to offer, if you enable it, update checks and online enhancement with your own server.</string>
-    <string name="vm_online_mode_required">Switch to Online mode to use internet features.</string>
-    <string name="first_launch_mode_title">How do you want to use GenericDoc?</string>
-    <string name="first_launch_mode_body">You can change this anytime from Library or Settings.\n\nGenericDoc works offline by default and makes no connections in Offline mode. It declares the Internet permission solely to offer, if you enable it, update checks and online enhancement with your own server.\n\n• Offline: everything runs 100% on your phone.\n• Online: enables only the Internet options you turn on.</string>
-    <string name="first_launch_mode_offline_btn">Offline (recommended)</string>
-    <string name="first_launch_mode_online_btn">Online</string>
     <string name="update_download_install_action">Download &amp; install</string>
     <string name="update_install_action">Install update</string>
     <string name="update_open_install_settings_action">Allow installation</string>
@@ -507,6 +487,6 @@
     <string name="update_error_invalid_apk">Could not verify the downloaded APK file and it was deleted.</string>
     <string name="update_error_installer_unavailable">No compatible installer was found on this device.</string>
     <string name="update_error_settings_unavailable">Could not open app installation settings.</string>
-    <string name="settings_about_title">About</string>
-    <string name="settings_version_label_format">Version %1$s (%2$d) · %3$s mode</string>
+    <string name="settings_about_title">About &amp; Updates</string>
+    <string name="settings_version_label_format">Version %1$s (%2$d)</string>
 </resources>

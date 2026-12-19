@@ -1,20 +1,13 @@
 package com.genericdoc.app
 
-import com.genericdoc.app.data.prefs.AppOperationMode
 import com.genericdoc.app.export.DocumentExporter
 import com.genericdoc.app.export.ExportSizeEstimator
 import com.genericdoc.app.export.defaultDocumentName
-import com.genericdoc.app.net.NetworkGate
-import com.genericdoc.app.online.HttpOnlineServices
-import com.genericdoc.app.online.OnlineActionResult
 import com.genericdoc.app.vision.CaptureQuality
 import com.genericdoc.app.vision.CaptureResolutionHelper
 import com.genericdoc.app.vision.PdfCompression
 import com.genericdoc.app.vision.ScaledDimensions
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -96,17 +89,6 @@ class ExportAndResolutionTest {
         assertEquals("0 KB", ExportSizeEstimator.formatBytesReadable(0L))
         assertEquals("1 KB", ExportSizeEstimator.formatBytesReadable(512L))
         assertTrue(ExportSizeEstimator.formatBytesReadable(1_500_000L).endsWith("MB"))
-    }
-
-    @Test
-    fun `http online services block network actions cleanly when NetworkGate is OFFLINE`() = runBlocking {
-        NetworkGate.resetForTest()
-        NetworkGate.setMode(AppOperationMode.OFFLINE)
-        val service = HttpOnlineServices()
-        assertFalse(service.isConnectionActive)
-        val enhance = service.enhancePageRemote(byteArrayOf(1, 2, 3), "https://example.org/enhance")
-        assertTrue(enhance is OnlineActionResult.Failed)
-        assertFalse(service.isConnectionActive)
     }
 
     @Test

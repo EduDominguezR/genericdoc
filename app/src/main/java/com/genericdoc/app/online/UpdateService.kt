@@ -41,6 +41,10 @@ sealed interface UpdateDownloadOutcome {
         val sizeBytes: Long
     ) : UpdateDownloadOutcome
 
+    data object NetworkLost : UpdateDownloadOutcome
+
+    data class SwitchedToMetered(val downloadedBytes: Long) : UpdateDownloadOutcome
+
     data class Failed(
         val reason: String,
         val sha256Mismatch: Boolean = false
@@ -48,11 +52,11 @@ sealed interface UpdateDownloadOutcome {
 }
 
 /**
- * Contrato de comprobación y descarga de actualizaciones desde GitHub Releases.
- * Toda petición pasa por [com.genericdoc.app.net.NetworkGate], bloqueándose en Modo Offline.
+ * Contrato de comprobación y descarga manual de actualizaciones desde GitHub Releases.
+ * Toda petición pasa por [com.genericdoc.app.net.NetworkGate].
  */
 interface UpdateService {
-    val isConnectionActive: Boolean
+    val isRequestActive: Boolean
 
     suspend fun checkForUpdates(
         currentVersionName: String,
@@ -63,6 +67,8 @@ interface UpdateService {
         asset: UpdateAssetInfo,
         expectedSha256: String?,
         destinationDir: File,
+        allowMetered: Boolean = false,
+        networkStateProvider: () -> com.genericdoc.app.net.NetworkState = { com.genericdoc.app.net.NetworkState.UNMETERED },
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
     ): UpdateDownloadOutcome
 }
@@ -72,7 +78,6 @@ object UpdatePure {
         "https://api.github.com/repos/EduDominguezR/genericdoc/releases/latest"
     const val GITHUB_RELEASES_WEB_URL =
         "https://github.com/EduDominguezR/genericdoc/releases/latest"
-    const val AUTO_CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L
 
     val ALLOWED_HOSTS: Set<String> = setOf(
         "api.github.com",
@@ -191,15 +196,6 @@ object UpdatePure {
 
     fun isRemoteNewer(remoteTag: String, currentVersionName: String): Boolean =
         compareVersions(remoteTag, currentVersionName) > 0
-
-    fun shouldRunAutoCheck(
-        nowMs: Long,
-        lastCheckAtMs: Long,
-        intervalMs: Long = AUTO_CHECK_INTERVAL_MS
-    ): Boolean {
-        if (lastCheckAtMs <= 0L) return true
-        return (nowMs - lastCheckAtMs) >= intervalMs
-    }
 
     fun shouldResumePendingInstall(
         pendingApkPath: String?,

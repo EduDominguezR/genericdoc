@@ -17,7 +17,8 @@ data class DraftPageSnapshot(
     val contrastScale: Float,
     val filterPreset: FilterPreset,
     val signatureStrokes: List<SignatureStroke>,
-    val watermarkText: String
+    val watermarkText: String,
+    val filterIntensity: Int = 100
 )
 
 data class DraftBatchSnapshot(
@@ -64,7 +65,8 @@ class DraftBatchStore(
             sb.append(p.contrastScale).append('\t')
             sb.append(p.filterPreset.name).append('\t')
             sb.append(encodeStrokes(p.signatureStrokes)).append('\t')
-            sb.append(encodeString(p.watermarkText)).append('\n')
+            sb.append(encodeString(p.watermarkText)).append('\t')
+            sb.append(p.filterIntensity.coerceIn(0, 100)).append('\n')
         }
 
         val tmp = File(draftsDir, "draft_batch.tmp")
@@ -104,7 +106,8 @@ class DraftBatchStore(
                     contrastScale = cols[7].toFloatOrNull() ?: 1f,
                     filterPreset = FilterPreset.entries.firstOrNull { it.name == cols[8] } ?: FilterPreset.ENHANCED,
                     signatureStrokes = decodeStrokes(cols[9]),
-                    watermarkText = decodeString(cols[10])
+                    watermarkText = decodeString(cols[10]),
+                    filterIntensity = cols.getOrNull(11)?.toIntOrNull()?.coerceIn(0, 100) ?: 100
                 )
             }
 

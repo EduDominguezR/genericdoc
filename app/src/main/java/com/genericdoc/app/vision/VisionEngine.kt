@@ -504,85 +504,17 @@ object VisionEngine {
         bitmap: Bitmap,
         preset: FilterPreset,
         brightnessOffset: Float = 0f,
-        contrastScale: Float = 1f
+        contrastScale: Float = 1f,
+        intensity: Int = ScanEnhancer.DEFAULT_INTENSITY,
+        maxLongSidePx: Int = ScanEnhancer.PREVIEW_MAX_SIDE_PX
     ): Bitmap {
-        if (!ensureInitialized()) return bitmap
-
-        val src = Mat()
-        val adjusted = Mat()
-        val work = Mat()
-        val out = Mat()
-        try {
-            Utils.bitmapToMat(bitmap, src)
-            // Ajuste lineal de contraste y brillo: dst = src * alpha + beta
-            val alpha = contrastScale.toDouble().coerceIn(0.5, 2.2)
-            val beta = (brightnessOffset * 100.0).coerceIn(-80.0, 80.0)
-            src.convertTo(adjusted, -1, alpha, beta)
-
-            when (preset) {
-                FilterPreset.ORIGINAL -> {
-                    adjusted.copyTo(out)
-                }
-                FilterPreset.GRAYSCALE -> {
-                    Imgproc.cvtColor(adjusted, work, Imgproc.COLOR_RGBA2GRAY)
-                    Imgproc.cvtColor(work, out, Imgproc.COLOR_GRAY2RGBA)
-                }
-                FilterPreset.BLACK_AND_WHITE -> {
-                    Imgproc.cvtColor(adjusted, work, Imgproc.COLOR_RGBA2GRAY)
-                    val bw = Mat()
-                    try {
-                        Imgproc.GaussianBlur(work, work, Size(3.0, 3.0), 0.0)
-                        Imgproc.adaptiveThreshold(
-                            work,
-                            bw,
-                            255.0,
-                            Imgproc.ADAPTIVE_THRESH_GAUSSIAN_C,
-                            Imgproc.THRESH_BINARY,
-                            VisionThresholds.ADAPTIVE_THRESH_BLOCK_SIZE,
-                            VisionThresholds.ADAPTIVE_THRESH_C
-                        )
-                        Imgproc.cvtColor(bw, out, Imgproc.COLOR_GRAY2RGBA)
-                    } finally {
-                        bw.release()
-                    }
-                }
-                FilterPreset.ENHANCED -> {
-                    // Mejora contraste local con CLAHE en luminancia Lab y realce de nitidez
-                    val bgr = Mat()
-                    val lab = Mat()
-                    val channels = ArrayList<Mat>(3)
-                    val clahe = Imgproc.createCLAHE(VisionThresholds.ENHANCED_CLAHE_CLIP_LIMIT, Size(8.0, 8.0))
-                    val sharp = Mat()
-                    try {
-                        Imgproc.cvtColor(adjusted, bgr, Imgproc.COLOR_RGBA2BGR)
-                        Imgproc.cvtColor(bgr, lab, Imgproc.COLOR_BGR2Lab)
-                        Core.split(lab, channels)
-                        clahe.apply(channels[0], channels[0])
-                        Core.merge(channels, lab)
-                        Imgproc.cvtColor(lab, bgr, Imgproc.COLOR_Lab2BGR)
-                        Imgproc.GaussianBlur(bgr, sharp, Size(0.0, 0.0), 1.5)
-                        Core.addWeighted(bgr, 1.35, sharp, -0.35, 0.0, bgr)
-                        Imgproc.cvtColor(bgr, out, Imgproc.COLOR_BGR2RGBA)
-                    } finally {
-                        bgr.release()
-                        lab.release()
-                        channels.forEach { it.release() }
-                        sharp.release()
-                    }
-                }
-            }
-
-            val result = Bitmap.createBitmap(out.cols(), out.rows(), Bitmap.Config.ARGB_8888)
-            Utils.matToBitmap(out, result)
-            return result
-        } catch (t: Throwable) {
-            Log.e(TAG, "Error aplicando filtro $preset con OpenCV", t)
-            return bitmap
-        } finally {
-            runCatching { src.release() }
-            runCatching { adjusted.release() }
-            runCatching { work.release() }
-            runCatching { out.release() }
-        }
+        return ScanEnhancer.enhance(
+            bitmap = bitmap,
+            preset = preset,
+            intensity = intensity,
+            brightnessOffset = brightnessOffset,
+            contrastScale = contrastScale,
+            maxLongSidePx = maxLongSidePx
+        )
     }
 }

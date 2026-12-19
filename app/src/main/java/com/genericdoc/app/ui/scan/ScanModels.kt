@@ -2,7 +2,6 @@ package com.genericdoc.app.ui.scan
 
 import android.graphics.Bitmap
 import com.genericdoc.app.data.local.DocumentListItem
-import com.genericdoc.app.data.prefs.AppOperationMode
 import com.genericdoc.app.data.prefs.UserSettings
 import com.genericdoc.app.export.ExportFormat
 import com.genericdoc.app.export.PdfPageSize
@@ -50,6 +49,7 @@ data class ScannedPage(
     val brightnessOffset: Float = 0f,
     val contrastScale: Float = 1f,
     val filterPreset: FilterPreset = FilterPreset.ENHANCED,
+    val filterIntensity: Int = 100,
     val signatureStrokes: List<SignatureStroke> = emptyList(),
     val watermarkText: String = "",
     val ocrResult: OcrPageResult? = null,
@@ -108,6 +108,11 @@ data class UpdateUiState(
     val downloadedDisplayLocation: String? = null,
     val pendingInstallApkPath: String? = null,
     val awaitingInstallPermission: Boolean = false,
+    val showNoConnectionDialog: Boolean = false,
+    val showMeteredCheckConfirm: Boolean = false,
+    val showMeteredDownloadConfirm: Boolean = false,
+    val showMidDownloadMeteredPrompt: Boolean = false,
+    val meteredDownloadSizeBytes: Long = 0L,
     val statusMessage: String? = null,
     val availableUpdate: UpdateCheckOutcome.UpdateAvailable? = null
 )
@@ -118,9 +123,6 @@ data class ScanUiState(
     val settings: UserSettings = UserSettings(),
     val openCvReady: Boolean = false,
     val ocrInitWarning: String? = null,
-    val isConnectionActive: Boolean = false,
-    val isEnhancingOnline: Boolean = false,
-    val onlineStatusMessage: String? = null,
     val uiErrorMessage: String? = null,
     val pages: List<ScannedPage> = emptyList(),
     val activePageIndex: Int = 0,
@@ -137,28 +139,6 @@ data class ScanUiState(
 ) {
     val activePage: ScannedPage?
         get() = pages.getOrNull(activePageIndex)
-
-    val isOnlineModeEffective: Boolean
-        get() = AppModePolicy.isEffectiveOnline(settings.appMode)
-}
-
-object AppModePolicy {
-    fun isEffectiveOnline(mode: AppOperationMode): Boolean =
-        mode == AppOperationMode.ONLINE
-
-    fun canUseRemoteEnhance(
-        mode: AppOperationMode,
-        onlineEnhanceEnabled: Boolean
-    ): Boolean = isEffectiveOnline(mode) && onlineEnhanceEnabled
-
-    fun canUseUpdateService(mode: AppOperationMode): Boolean =
-        isEffectiveOnline(mode)
-
-    fun shouldShowFirstLaunchModeDialog(
-        settingsLoaded: Boolean,
-        tutorialCompleted: Boolean,
-        appModeDialogShown: Boolean
-    ): Boolean = settingsLoaded && tutorialCompleted && !appModeDialogShown
 }
 
 object ScanBatchOps {
@@ -228,7 +208,6 @@ object ScanBatchOps {
             editingDocumentId = null,
             hasUnsavedEditChanges = false,
             isPdfAppendMode = false,
-            onlineStatusMessage = null,
             save = state.save.copy(
                 documentName = defaultDocumentName,
                 estimatedSizeLabel = "0 KB",

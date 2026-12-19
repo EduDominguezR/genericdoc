@@ -128,9 +128,18 @@ internal class CaptureCoordinator(
     private fun appendCapturedBitmap(sourceBitmap: Bitmap) {
         val id = allocatePageId()
         val origFile = File(draftBatchStore.draftFolder(), "page_${id}_orig.jpg")
-        val newPage = buildOriginalPage(id, sourceBitmap, origFile, defaultInset = null)
+        val rawPage = buildOriginalPage(id, sourceBitmap, origFile, defaultInset = null)
         DisplayBitmapWindowManager.updateAndTrimWindow(uiState) { state ->
             if (state.isPracticeBatch) cancelAllBackgroundOcr()
+            val inheritSource = if (!state.isPracticeBatch) state.activePage else null
+            val newPage = if (inheritSource != null) {
+                rawPage.copy(
+                    filterPreset = inheritSource.filterPreset,
+                    filterIntensity = inheritSource.filterIntensity
+                )
+            } else {
+                rawPage
+            }
             val updated = if (state.isPracticeBatch) listOf(newPage) else state.pages + newPage
             state.copy(
                 pages = updated,

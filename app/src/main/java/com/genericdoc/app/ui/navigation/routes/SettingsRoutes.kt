@@ -24,13 +24,9 @@ internal fun NavGraphBuilder.registerSettingsRoute(
             onSelectDefaultPageSize = viewModel::setDefaultPageSize,
             onSelectDefaultFormat = viewModel::setDefaultFormat,
             onToggleDefaultOcr = viewModel::setDefaultIncludeOcr,
-            onToggleOnlineEnabled = viewModel::setOnlineEnabled,
-            onCustomEnhanceUrlChange = viewModel::setCustomEnhanceUrl,
             onToggleGenericDocStamp = viewModel::setGenericDocStampEnabled,
             onOpenTutorial = { navController.navigate(Routes.TUTORIAL) { launchSingleTop = true } },
-            onSelectAppMode = viewModel::setAppMode,
-            onToggleAutoCheckUpdates = viewModel::setAutoCheckUpdatesEnabled,
-            onCheckUpdatesNow = { viewModel.checkForUpdates(manual = true) },
+            onCheckUpdatesNow = viewModel::checkForUpdates,
             onCancelUpdateCheck = viewModel::cancelUpdateCheck
         )
     }

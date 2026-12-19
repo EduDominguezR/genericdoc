@@ -6,7 +6,6 @@ import com.genericdoc.app.ocr.OcrEngine
 import com.genericdoc.app.ocr.OcrWord
 import com.genericdoc.app.ocr.TessdataManager
 import com.genericdoc.app.ocr.TesseractSession
-import com.genericdoc.app.online.JpegMetadataSanitizer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -165,24 +164,6 @@ class OcrAndCrashTest {
 
         CrashHandler.clearCrashLog(dir)
         assertNull(CrashHandler.readPendingCrashLog(dir))
-    }
-
-    @Test
-    fun `jpeg sanitizer strips APP1 EXIF marker while keeping image markers`() {
-        // Minimal SOI + APP1(EXIF) + DQT + SOS + EOI
-        val jpegWithExif = byteArrayOf(
-            0xFF.toByte(), 0xD8.toByte(), // SOI
-            0xFF.toByte(), 0xE1.toByte(), 0x00, 0x06, 0x45, 0x78, 0x69, 0x66, // APP1 EXIF
-            0xFF.toByte(), 0xDB.toByte(), 0x00, 0x04, 0x01, 0x02, // DQT
-            0xFF.toByte(), 0xDA.toByte(), 0x00, 0x02, // SOS
-            0xFF.toByte(), 0xD9.toByte() // EOI
-        )
-        assertTrue(JpegMetadataSanitizer.hasExifApp1(jpegWithExif))
-
-        val stripped = JpegMetadataSanitizer.stripExifMetadata(jpegWithExif)
-        assertFalse(JpegMetadataSanitizer.hasExifApp1(stripped))
-        assertEquals(0xFF.toByte(), stripped[0])
-        assertEquals(0xD8.toByte(), stripped[1])
     }
 
     @Test

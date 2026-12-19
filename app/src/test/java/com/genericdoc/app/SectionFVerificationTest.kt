@@ -354,7 +354,8 @@ class SectionFVerificationTest {
                     signatureStrokes = listOf(
                         SignatureStroke(listOf(NormalizedPoint(0.2f, 0.2f), NormalizedPoint(0.6f, 0.5f)))
                     ),
-                    watermarkText = "Confidencial\tLinea2\n\\Ok"
+                    watermarkText = "Confidencial\tLinea2\n\\Ok",
+                    filterIntensity = 65
                 ),
                 DraftPageSnapshot(
                     id = 102L,
@@ -382,6 +383,7 @@ class SectionFVerificationTest {
         assertEquals(101L, restored.pages[0].id)
         assertEquals(90, restored.pages[0].rotationDegrees)
         assertEquals(FilterPreset.BLACK_AND_WHITE, restored.pages[0].filterPreset)
+        assertEquals(65, restored.pages[0].filterIntensity)
         assertEquals("Confidencial\tLinea2\n\\Ok", restored.pages[0].watermarkText)
         assertEquals(1, restored.pages[0].signatureStrokes.size)
 
@@ -390,10 +392,43 @@ class SectionFVerificationTest {
     }
 
     @Test
+    fun `draft batch store loads legacy 11-column drafts defaulting filterIntensity to 100`() {
+        val filesDir = tempFolder.newFolder("files_legacy")
+        val cacheDir = tempFolder.newFolder("cache_legacy")
+        val store = DraftBatchStore(filesDir, cacheDir)
+        val orig = File(filesDir, "p_orig.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+
+        val draftDir = store.draftFolder()
+        val legacyLine = listOf(
+            "77",
+            orig.absolutePath,
+            "",
+            "",
+            "0.1,0.1;0.9,0.1;0.9,0.9;0.1,0.9",
+            "0",
+            "0.0",
+            "1.0",
+            "ENHANCED",
+            "",
+            "LegacyMark"
+        ).joinToString("\t")
+        File(draftDir, "draft_batch.v1").writeText("V1|0|1000|1\n$legacyLine\n", Charsets.UTF_8)
+
+        val restored = store.loadDraft()
+        assertNotNull(restored)
+        assertEquals(1, restored!!.pages.size)
+        assertEquals(77L, restored.pages[0].id)
+        assertEquals(FilterPreset.ENHANCED, restored.pages[0].filterPreset)
+        assertEquals(100, restored.pages[0].filterIntensity)
+        assertEquals("LegacyMark", restored.pages[0].watermarkText)
+    }
+
+    @Test
     fun `unified manifest and backup rules forbid backup and enforce https-only network config`() {
         val manifest = resolveAppFile("src/main/AndroidManifest.xml").readText()
         assertTrue(manifest.contains("""android:allowBackup="false""""))
         assertTrue(manifest.contains("android.permission.INTERNET"))
+        assertTrue(manifest.contains("android.permission.ACCESS_NETWORK_STATE"))
         assertTrue(manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"))
         assertTrue(manifest.contains("""android:usesCleartextTraffic="false""""))
         assertTrue(manifest.contains("""android:networkSecurityConfig="@xml/network_security_config""""))

@@ -35,14 +35,12 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.genericdoc.app.BuildConfig
 import com.genericdoc.app.R
-import com.genericdoc.app.data.prefs.AppOperationMode
 import com.genericdoc.app.pdftools.PdfToolsViewModel
 import com.genericdoc.app.ui.navigation.routes.registerLibraryRoute
 import com.genericdoc.app.ui.navigation.routes.registerScanRoutes
 import com.genericdoc.app.ui.navigation.routes.registerSettingsRoute
 import com.genericdoc.app.ui.navigation.routes.registerToolsRoutes
 import com.genericdoc.app.ui.navigation.routes.registerViewerRoutes
-import com.genericdoc.app.ui.scan.AppModePolicy
 import com.genericdoc.app.ui.scan.ScanViewModel
 import com.genericdoc.app.ui.spike.DebugSpikeProvider
 import com.genericdoc.app.ui.tutorial.TutorialLogic
@@ -123,7 +121,6 @@ fun GenericDocNavHost(
         viewModel = viewModel,
         pdfToolsViewModel = pdfToolsViewModel,
         tutorialLaunchState = tutorialLaunchState,
-        isOnlineModeEffective = scanState.isOnlineModeEffective,
         pendingIncomingPdfUri = pendingIncomingPdfUri,
         onClearIncomingPdfUri = onClearIncomingPdfUri,
         pendingOpenSpike = pendingOpenSpike,
@@ -176,31 +173,47 @@ fun GenericDocNavHost(
             onKeepEditing = { showDiscardEditForFreshScanDialog = false }
         )
     }
-    if (currentRoute != Routes.TUTORIAL &&
-        AppModePolicy.shouldShowFirstLaunchModeDialog(
-            settingsLoaded = scanState.settingsLoaded,
-            tutorialCompleted = scanState.settings.tutorialCompleted,
-            appModeDialogShown = scanState.settings.appModeDialogShown
-        )
-    ) {
-        FirstLaunchModeDialog(
-            onSelectOffline = { viewModel.chooseInitialAppMode(AppOperationMode.OFFLINE) },
-            onSelectOnline = { viewModel.chooseInitialAppMode(AppOperationMode.ONLINE) }
+
+    val updateState = scanState.update
+    if (updateState.showNoConnectionDialog) {
+        UpdateNoConnectionDialog(
+            message = updateState.statusMessage?.takeIf { it.isNotBlank() }
+                ?: stringResource(R.string.update_no_connection_body),
+            onOpenWifiSettings = viewModel::openWifiSettings,
+            onDismiss = viewModel::dismissNoConnectionDialog
         )
     }
-    if (scanState.isOnlineModeEffective) {
-        scanState.update.availableUpdate?.let { update ->
-            UpdateAvailableDialog(
-                update = update,
-                updateState = scanState.update,
-                onDownloadApk = viewModel::downloadAvailableUpdate,
-                onCancelDownload = viewModel::cancelUpdateDownload,
-                onInstallPendingApk = viewModel::installPendingUpdateApk,
-                onOpenInstallSettings = viewModel::openUnknownSourcesSettings,
-                onOpenUrl = viewModel::openUpdateExternalUrl,
-                onDismiss = viewModel::dismissUpdateDialog
-            )
-        }
+    if (updateState.showMeteredCheckConfirm) {
+        UpdateMeteredCheckConfirmDialog(
+            onContinue = viewModel::confirmMeteredCheck,
+            onCancel = viewModel::dismissMeteredCheck
+        )
+    }
+    updateState.availableUpdate?.let { update ->
+        UpdateAvailableDialog(
+            update = update,
+            updateState = updateState,
+            onDownloadApk = viewModel::downloadAvailableUpdate,
+            onCancelDownload = viewModel::cancelUpdateDownload,
+            onInstallPendingApk = viewModel::installPendingUpdateApk,
+            onOpenInstallSettings = viewModel::openUnknownSourcesSettings,
+            onOpenUrl = viewModel::openUpdateExternalUrl,
+            onDismiss = viewModel::dismissUpdateDialog
+        )
+    }
+    if (updateState.showMeteredDownloadConfirm) {
+        UpdateMeteredDownloadConfirmDialog(
+            sizeBytes = updateState.meteredDownloadSizeBytes,
+            onDownloadNow = viewModel::confirmMeteredDownload,
+            onWaitForWifi = viewModel::dismissMeteredDownload
+        )
+    }
+    if (updateState.showMidDownloadMeteredPrompt) {
+        UpdateMidDownloadMeteredDialog(
+            sizeBytes = updateState.meteredDownloadSizeBytes,
+            onContinueMetered = viewModel::confirmMidDownloadMetered,
+            onWaitForWifi = viewModel::dismissMidDownloadMetered
+        )
     }
 }
 
@@ -223,7 +236,6 @@ private fun LaunchNavigationEffects(
     viewModel: ScanViewModel,
     pdfToolsViewModel: PdfToolsViewModel,
     tutorialLaunchState: Pair<Boolean, Boolean>,
-    isOnlineModeEffective: Boolean,
     pendingIncomingPdfUri: Uri?,
     onClearIncomingPdfUri: () -> Unit,
     pendingOpenSpike: Boolean,
@@ -279,11 +291,6 @@ private fun LaunchNavigationEffects(
             ) {
                 navController.navigate(Routes.TUTORIAL) { launchSingleTop = true }
             }
-        }
-    }
-    LaunchedEffect(tutorialLaunchState.first, isOnlineModeEffective) {
-        if (tutorialLaunchState.first && isOnlineModeEffective) {
-            viewModel.maybeCheckUpdatesOnStartup()
         }
     }
 }

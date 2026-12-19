@@ -27,7 +27,6 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,7 +59,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.genericdoc.app.R
-import com.genericdoc.app.data.prefs.AppOperationMode
 import com.genericdoc.app.ui.components.CenteredRow
 import com.genericdoc.app.ui.components.GradientIconBadge
 import com.genericdoc.app.ui.components.SurfaceCard
@@ -72,89 +70,34 @@ import com.genericdoc.app.ui.theme.PrimaryGradientBrush
 import com.genericdoc.app.ui.theme.VioletAccent
 
 @Composable
-internal fun LibraryHeaderSection(
-    appMode: AppOperationMode,
-    onOpenModePicker: () -> Unit
-) {
-    Row(
+internal fun LibraryHeaderSection() {
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Lock,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = stringResource(R.string.library_greeting),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-            Text(
-                text = stringResource(R.string.library_title),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.semantics { heading() }
-            )
-        }
-        AppModePillChip(appMode = appMode, onClick = onOpenModePicker)
-    }
-}
-
-@Composable
-internal fun AppModePillChip(
-    appMode: AppOperationMode,
-    onClick: () -> Unit
-) {
-    val isEffectiveOnline = appMode == AppOperationMode.ONLINE
-    val labelRes = if (isEffectiveOnline) R.string.app_mode_chip_online else R.string.app_mode_chip_offline
-    val containerColor = if (isEffectiveOnline) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant
-    }
-    val contentColor = if (isEffectiveOnline) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = containerColor,
-        contentColor = contentColor,
-        modifier = Modifier
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick)
-            .testTag("library_app_mode_chip")
-    ) {
-        CenteredRow(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            spacing = 6.dp
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
-                imageVector = if (isEffectiveOnline) Icons.Rounded.Wifi else Icons.Rounded.Lock,
+                imageVector = Icons.Rounded.Lock,
                 contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(16.dp)
             )
             Text(
-                text = stringResource(labelRes),
+                text = stringResource(R.string.library_greeting),
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold
+                color = MaterialTheme.colorScheme.primary
             )
         }
+        Text(
+            text = stringResource(R.string.library_title),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.semantics { heading() }
+        )
     }
 }
 

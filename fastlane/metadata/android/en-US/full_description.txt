@@ -1,7 +1,7 @@
-GenericDoc is a 100% free, open-source (GPL-3.0), completely offline Android document scanner.
+GenericDoc is a 100% free, open-source (GPL-3.0), offline-by-default Android document scanner.
 
 Key features:
-- Zero network access (no INTERNET permission), no accounts, no cloud, and no ads.
+- GenericDoc works offline by default and makes no connections in Offline mode. It declares the Internet permission solely to offer, if you enable it, update checks and online enhancement with your own server. No accounts, no cloud, and no ads. Note: review third-party app store self-updater policies before publishing there.
 - Senior-friendly 4-step guided tutorial with interactive sample practice and optional offline voice reading.
 - Automatic document edge detection and memory-safe perspective correction powered by OpenCV.
 - Non-blocking real-time quality hints for low light, shadows, and blur.

@@ -4,17 +4,14 @@ import java.io.ByteArrayOutputStream
 
 sealed interface OnlineActionResult {
     data class Success(val message: String, val payloadBytes: ByteArray? = null) : OnlineActionResult
-    data class UnavailableInOfflineBuild(val reason: String) : OnlineActionResult
     data class Failed(val reason: String) : OnlineActionResult
 }
 
 /**
  * Contrato de servicios opcionales con red.
- * En el build offline (debug/release F-Droid) solo existe la implementacion vacia sin permisos ni clases de red.
- * En el build online solo se ofrece la mejora opcional por pagina.
+ * Toda petición pasa por [com.genericdoc.app.net.NetworkGate], bloqueándose en Modo Offline.
  */
 interface OnlineServices {
-    val isOnlineFlavorSupported: Boolean
     val isConnectionActive: Boolean
 
     suspend fun enhancePageRemote(

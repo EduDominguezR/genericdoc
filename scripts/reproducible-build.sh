@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compilación reproducible y verificación offline/release de GenericDoc.
+# Compilación reproducible y verificación release de GenericDoc (app unificada).
 #
 # Variables de entorno requeridas para firmar el APK release en local:
 #   KEYSTORE_PATH   Ruta al almacén .jks/.keystore (por defecto: ./my-upload-key.jks)
@@ -28,30 +28,26 @@ if [[ ! -f "$KEYSTORE_PATH" ]] || [[ -z "${STORE_PASSWORD:-}" ]] || [[ -z "${KEY
   echo "       Genera la clave con: keytool -genkeypair -v -keystore my-upload-key.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000" >&2
 fi
 
-echo "==> 1. Verificando ausencia de permiso INTERNET en manifest base (F-Droid offline)..."
-if grep -q "android.permission.INTERNET" app/src/main/AndroidManifest.xml; then
-  echo "ERROR: app/src/main/AndroidManifest.xml contiene android.permission.INTERNET" >&2
-  exit 1
-fi
-
-echo "==> 2. Ejecutando tests unitarios y compilación offline (release - F-Droid)..."
-./gradlew --no-daemon :app:testDebugUnitTest :app:processReleaseManifest :app:assembleRelease
+echo "==> 1. Ejecutando pruebas unitarias y procesando manifest release..."
+./gradlew --no-daemon :app:testDebugUnitTest :app:processReleaseManifest
 
 RELEASE_MANIFEST="app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml"
-if [[ -f "$RELEASE_MANIFEST" ]] && grep -q "android.permission.INTERNET" "$RELEASE_MANIFEST"; then
-  echo "ERROR: El manifiesto fusionado de release contiene android.permission.INTERNET ($RELEASE_MANIFEST)" >&2
-  exit 1
+if [[ -f "$RELEASE_MANIFEST" ]]; then
+  grep -q "android.permission.INTERNET" "$RELEASE_MANIFEST"
+  grep -q "android.permission.REQUEST_INSTALL_PACKAGES" "$RELEASE_MANIFEST"
+  grep -q 'android:usesCleartextTraffic="false"' "$RELEASE_MANIFEST"
+  grep -q 'network_security_config' "$RELEASE_MANIFEST"
+  echo "    Manifest release verificado (INTERNET, REQUEST_INSTALL_PACKAGES, HTTPS obligatorio)."
 fi
 
-echo "==> 3. Verificando releaseRuntimeClasspath libre de Google Play Services..."
+echo "==> 2. Verificando releaseRuntimeClasspath libre de Google Play Services..."
 if ./gradlew --no-daemon :app:dependencies --configuration releaseRuntimeClasspath | grep -E "com\.google\.android\.gms|com\.google\.firebase"; then
   echo "ERROR: Se detectaron dependencias propietarias o de Google Play Services" >&2
   exit 1
 fi
 
-echo "==> 4. Ejecutando tests online y compilación opcional (.online)..."
-./gradlew --no-daemon :app:testOnlineUnitTest :app:assembleOnline
+echo "==> 3. Compilando APK release unificado..."
+./gradlew --no-daemon :app:assembleRelease
 
 echo "==> Build reproducible completado:"
-echo "    - Offline (F-Droid): app/build/outputs/apk/release/"
-echo "    - Online opcional:   app/build/outputs/apk/online/"
+echo "    - APK release: app/build/outputs/apk/release/"

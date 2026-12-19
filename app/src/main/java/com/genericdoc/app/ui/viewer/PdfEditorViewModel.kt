@@ -2,13 +2,8 @@ package com.genericdoc.app.ui.viewer
 
 import android.app.Application
 import android.graphics.Bitmap
-import android.graphics.Color
-import android.graphics.pdf.PdfRenderer
 import android.net.Uri
-import android.os.ParcelFileDescriptor
-import android.provider.OpenableColumns
 import android.util.Log
-import android.util.LruCache
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.genericdoc.app.R
@@ -33,8 +28,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
@@ -45,22 +38,14 @@ class PdfEditorViewModel(application: Application) : AndroidViewModel(applicatio
         context = application,
         dao = AppDatabase.getInstance(application).documentDao()
     )
+    private val session = PdfEditorSession(application)
 
     private val _uiState = MutableStateFlow(PdfEditorUiState())
     val uiState: StateFlow<PdfEditorUiState> = _uiState.asStateFlow()
 
     private val nextUid = AtomicLong(1L)
-    private val rendererMutex = Mutex()
-    private val openRenderers = LinkedHashMap<String, Pair<ParcelFileDescriptor, PdfRenderer>>()
-
-    // Bounded LruCache (~12 MB) for grid thumbnails; never calls recycle() during eviction to avoid Canvas crashes
-    private val thumbCache = object : LruCache<String, Bitmap>(MAX_THUMB_CACHE_BYTES) {
-        override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount.coerceAtLeast(1)
-    }
-
     private var currentDocId: Long = -1L
     private var targetPdfFile: File? = null
-    private var sessionTempDir: File? = null
     private var thumbJob: Job? = null
 
     fun loadDocument(docId: Long) {
@@ -77,15 +62,10 @@ class PdfEditorViewModel(application: Application) : AndroidViewModel(applicatio
         }
 
         viewModelScope.launch(Dispatchers.IO) {
-            closeAllRenderers()
-            cleanupSessionTempDir()
-            thumbCache.evictAll()
-
-            val tempDir = File(
-                getApplication<Application>().cacheDir,
-                "pdf_editor_tmp_${docId}_${System.currentTimeMillis()}"
-            ).apply { mkdirs() }
-            sessionTempDir = tempDir
+            session.closeAllRenderers()
+            session.cleanupSessionTempDir()
+            session.evictThumbnails()
+            val tempDir = session.startFreshSessionDir(docId)
 
             try {
                 val docWithPages = documentRepository.getDocumentWithPages(docId)
@@ -127,7 +107,7 @@ class PdfEditorViewModel(application: Application) : AndroidViewModel(applicatio
                     return@launch
                 }
 
-                val totalPages = openPdfRendererPageCount(baseWorkingPdf)
+                val totalPages = session.openPdfRendererPageCount(baseWorkingPdf)
                 if (totalPages <= 0) {
                     _uiState.update {
                         it.copy(
@@ -245,7 +225,7 @@ class PdfEditorViewModel(application: Application) : AndroidViewModel(applicatio
             it.copy(isBusy = true, busyMessage = app.getString(R.string.pdf_editor_importing))
         }
         viewModelScope.launch(Dispatchers.IO) {
-            val importsDir = ensureSessionDir("imports")
+            val importsDir = session.ensureSessionDir(currentDocId, "imports")
             val destFile = File(importsDir, "import_${System.currentTimeMillis()}.pdf")
             try {
                 app.contentResolver.openInputStream(uri)?.use { input ->
@@ -253,26 +233,14 @@ class PdfEditorViewModel(application: Application) : AndroidViewModel(applicatio
                         input.copyTo(output)
                     }
                 } ?: throw IllegalStateException("No se pudo abrir el archivo PDF.")
-                val displayName = resolveUriDisplayName(uri) ?: destFile.nameWithoutExtension
+                val displayName = session.resolveUriDisplayName(uri) ?: destFile.nameWithoutExtension
                 inspectImportPdfFile(destFile, displayName)
             } catch (sec: SecurityException) {
                 runCatching { destFile.delete() }
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        busyMessage = "",
-                        actionMessage = app.getString(R.string.pdf_editor_encrypted_import)
-                    )
-                }
+                postImportError(app.getString(R.string.pdf_editor_encrypted_import))
             } catch (t: Throwable) {
                 runCatching { destFile.delete() }
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        busyMessage = "",
-                        actionMessage = t.localizedMessage ?: app.getString(R.string.viewer_error_title)
-                    )
-                }
+                postImportError(t.localizedMessage ?: app.getString(R.string.viewer_error_title))
             }
         }
     }
@@ -283,7 +251,7 @@ class PdfEditorViewModel(application: Application) : AndroidViewModel(applicatio
             it.copy(isBusy = true, busyMessage = app.getString(R.string.pdf_editor_importing))
         }
         viewModelScope.launch(Dispatchers.IO) {
-            val importsDir = ensureSessionDir("imports")
+            val importsDir = session.ensureSessionDir(currentDocId, "imports")
             val destFile = File(importsDir, "lib_${docItem.id}_${System.currentTimeMillis()}.pdf")
             try {
                 val built = documentRepository.buildPdfFileForDocumentId(docItem.id, destFile)
@@ -293,22 +261,10 @@ class PdfEditorViewModel(application: Application) : AndroidViewModel(applicatio
                 inspectImportPdfFile(built, docItem.title)
             } catch (sec: SecurityException) {
                 runCatching { destFile.delete() }
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        busyMessage = "",
-                        actionMessage = app.getString(R.string.pdf_editor_encrypted_import)
-                    )
-                }
+                postImportError(app.getString(R.string.pdf_editor_encrypted_import))
             } catch (t: Throwable) {
                 runCatching { destFile.delete() }
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        busyMessage = "",
-                        actionMessage = t.localizedMessage ?: app.getString(R.string.viewer_error_title)
-                    )
-                }
+                postImportError(t.localizedMessage ?: app.getString(R.string.viewer_error_title))
             }
         }
     }
@@ -317,25 +273,13 @@ class PdfEditorViewModel(application: Application) : AndroidViewModel(applicatio
         val app = getApplication<Application>()
         if (PdfPageEditor.isPdfEncrypted(pdfFile)) {
             runCatching { pdfFile.delete() }
-            _uiState.update {
-                it.copy(
-                    isBusy = false,
-                    busyMessage = "",
-                    actionMessage = app.getString(R.string.pdf_editor_encrypted_import)
-                )
-            }
+            postImportError(app.getString(R.string.pdf_editor_encrypted_import))
             return
         }
-        val count = openPdfRendererPageCount(pdfFile)
+        val count = session.openPdfRendererPageCount(pdfFile)
         if (count <= 0) {
             runCatching { pdfFile.delete() }
-            _uiState.update {
-                it.copy(
-                    isBusy = false,
-                    busyMessage = "",
-                    actionMessage = app.getString(R.string.viewer_missing_file_title)
-                )
-            }
+            postImportError(app.getString(R.string.viewer_missing_file_title))
             return
         }
         _uiState.update {
@@ -352,6 +296,16 @@ class PdfEditorViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    private fun postImportError(message: String) {
+        _uiState.update {
+            it.copy(
+                isBusy = false,
+                busyMessage = "",
+                actionMessage = message
+            )
+        }
+    }
+
     fun updatePendingRangeInput(value: String) {
         _uiState.update { state ->
             val current = state.pendingRangeImport ?: return@update state
@@ -364,7 +318,7 @@ class PdfEditorViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(pendingRangeImport = null) }
         if (pending != null) {
             viewModelScope.launch(Dispatchers.IO) {
-                closeRendererForPath(pending.file.absolutePath)
+                session.closeRendererForPath(pending.file.absolutePath)
                 runCatching { pending.file.delete() }
             }
         }
@@ -408,7 +362,7 @@ class PdfEditorViewModel(application: Application) : AndroidViewModel(applicatio
             it.copy(isBusy = true, busyMessage = app.getString(R.string.pdf_editor_importing))
         }
         viewModelScope.launch(Dispatchers.IO) {
-            val imgDir = ensureSessionDir("images")
+            val imgDir = session.ensureSessionDir(currentDocId, "images")
             val added = mutableListOf<EditablePdfPage>()
             try {
                 uris.forEachIndexed { idx, uri ->
@@ -449,23 +403,11 @@ class PdfEditorViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                     refreshThumbnailsForPages(fullList)
                 } else {
-                    _uiState.update {
-                        it.copy(
-                            isBusy = false,
-                            busyMessage = "",
-                            actionMessage = app.getString(R.string.viewer_missing_file_title)
-                        )
-                    }
+                    postImportError(app.getString(R.string.viewer_missing_file_title))
                 }
             } catch (t: Throwable) {
                 Log.e(TAG, "Error importando imágenes al editor PDF", t)
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        busyMessage = "",
-                        actionMessage = t.localizedMessage ?: app.getString(R.string.viewer_error_title)
-                    )
-                }
+                postImportError(t.localizedMessage ?: app.getString(R.string.viewer_error_title))
             }
         }
     }
@@ -473,7 +415,7 @@ class PdfEditorViewModel(application: Application) : AndroidViewModel(applicatio
     fun appendScannedImageFiles(paths: List<String>) {
         if (paths.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
-            val scanDir = ensureSessionDir("scans")
+            val scanDir = session.ensureSessionDir(currentDocId, "scans")
             val added = mutableListOf<EditablePdfPage>()
             val sourceDirs = HashSet<File>()
             paths.forEach { srcPath ->
@@ -521,21 +463,15 @@ class PdfEditorViewModel(application: Application) : AndroidViewModel(applicatio
         }
 
         viewModelScope.launch(Dispatchers.IO) {
-            val outTemp = File(ensureSessionDir("out"), "edited_${System.currentTimeMillis()}.pdf")
+            val outTemp = File(session.ensureSessionDir(currentDocId, "out"), "edited_${System.currentTimeMillis()}.pdf")
             try {
                 PdfPageEditor.applyEditsToFile(state.pages, outTemp)
-                closeAllRenderers()
+                session.closeAllRenderers()
                 PdfPageEditor.atomicReplaceFile(outTemp, target)
             } catch (t: Throwable) {
                 Log.e(TAG, "Error guardando PDF editado", t)
                 runCatching { outTemp.delete() }
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        busyMessage = "",
-                        actionMessage = t.localizedMessage ?: app.getString(R.string.vm_export_failed)
-                    )
-                }
+                postImportError(t.localizedMessage ?: app.getString(R.string.vm_export_failed))
                 return@launch
             }
 
@@ -553,7 +489,7 @@ class PdfEditorViewModel(application: Application) : AndroidViewModel(applicatio
 
             metadataOutcome.fold(
                 onSuccess = {
-                    cleanupSessionTempDir()
+                    session.cleanupSessionTempDir()
                     _uiState.update {
                         it.copy(
                             isBusy = false,
@@ -589,7 +525,7 @@ class PdfEditorViewModel(application: Application) : AndroidViewModel(applicatio
             it.copy(isBusy = true, busyMessage = app.getString(R.string.pdf_editor_saving))
         }
         viewModelScope.launch(Dispatchers.IO) {
-            val tempCopy = File(ensureSessionDir("out"), "downloads_copy_${System.currentTimeMillis()}.pdf")
+            val tempCopy = File(session.ensureSessionDir(currentDocId, "out"), "downloads_copy_${System.currentTimeMillis()}.pdf")
             try {
                 PdfPageEditor.applyEditsToFile(state.pages, tempCopy)
                 val outcome = DocumentExporter.saveToDeviceFromFile(
@@ -599,22 +535,10 @@ class PdfEditorViewModel(application: Application) : AndroidViewModel(applicatio
                     sourceFile = tempCopy,
                     engineSummary = "PDF"
                 )
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        busyMessage = "",
-                        actionMessage = app.getString(R.string.pdf_editor_downloads_saved, outcome.displayPath)
-                    )
-                }
+                postImportError(app.getString(R.string.pdf_editor_downloads_saved, outcome.displayPath))
             } catch (t: Throwable) {
                 Log.e(TAG, "Error exportando copia a Descargas", t)
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        busyMessage = "",
-                        actionMessage = t.localizedMessage ?: app.getString(R.string.vm_export_failed)
-                    )
-                }
+                postImportError(t.localizedMessage ?: app.getString(R.string.vm_export_failed))
             } finally {
                 runCatching { tempCopy.delete() }
             }
@@ -624,9 +548,9 @@ class PdfEditorViewModel(application: Application) : AndroidViewModel(applicatio
     fun discardAndCleanup(onDone: () -> Unit) {
         thumbJob?.cancel()
         viewModelScope.launch(Dispatchers.IO) {
-            closeAllRenderers()
-            cleanupSessionTempDir()
-            thumbCache.evictAll()
+            session.closeAllRenderers()
+            session.cleanupSessionTempDir()
+            session.evictThumbnails()
             _uiState.update {
                 it.copy(
                     hasUnsavedChanges = false,
@@ -648,15 +572,14 @@ class PdfEditorViewModel(application: Application) : AndroidViewModel(applicatio
             val resolved = LinkedHashMap<Long, Bitmap>()
             for (page in pages) {
                 currentCoroutineContext().ensureActive()
-                val key = thumbnailCacheKey(page.source)
-                val cached = thumbCache.get(key)
-                if (cached != null && !cached.isRecycled) {
+                val cached = session.getCachedThumbnail(page.source)
+                if (cached != null) {
                     resolved[page.uid] = cached
                     continue
                 }
-                val rendered = renderThumbnail(page.source)
+                val rendered = session.renderThumbnail(page.source)
                 if (rendered != null && !rendered.isRecycled) {
-                    thumbCache.put(key, rendered)
+                    session.putCachedThumbnail(page.source, rendered)
                     resolved[page.uid] = rendered
                     _uiState.update { current ->
                         current.copy(thumbnails = current.thumbnails + (page.uid to rendered))
@@ -669,112 +592,13 @@ class PdfEditorViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    private fun thumbnailCacheKey(source: PdfEditPageSource): String = when (source) {
-        is PdfEditPageSource.ExistingPdfPage -> "pdf:${source.sourcePdfPath}:${source.zeroBasedPageIndex}"
-        is PdfEditPageSource.ImageFilePage -> "img:${source.imageFilePath}"
-    }
-
-    private suspend fun renderThumbnail(source: PdfEditPageSource): Bitmap? = when (source) {
-        is PdfEditPageSource.ImageFilePage -> {
-            VisionEngine.decodeFileSampled(source.imageFilePath, THUMB_TARGET_WIDTH_PX)
-        }
-        is PdfEditPageSource.ExistingPdfPage -> {
-            rendererMutex.withLock {
-                runCatching {
-                    val renderer = getOrOpenRendererLocked(File(source.sourcePdfPath)) ?: return@withLock null
-                    if (source.zeroBasedPageIndex !in 0 until renderer.pageCount) return@withLock null
-                    renderer.openPage(source.zeroBasedPageIndex).use { page ->
-                        val ratio = page.height.coerceAtLeast(1).toFloat() / page.width.coerceAtLeast(1).toFloat()
-                        val w = THUMB_TARGET_WIDTH_PX
-                        val h = (w * ratio).toInt().coerceIn(80, 520)
-                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                        bmp.eraseColor(Color.WHITE)
-                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        bmp
-                    }
-                }.getOrNull()
-            }
-        }
-    }
-
-    private suspend fun openPdfRendererPageCount(file: File): Int = rendererMutex.withLock {
-        val renderer = getOrOpenRendererLocked(file) ?: return@withLock 0
-        renderer.pageCount
-    }
-
-    private fun getOrOpenRendererLocked(file: File): PdfRenderer? {
-        if (!file.exists()) return null
-        val path = file.absolutePath
-        openRenderers[path]?.let { return it.second }
-        val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-        return try {
-            val renderer = PdfRenderer(pfd)
-            openRenderers[path] = pfd to renderer
-            renderer
-        } catch (t: Throwable) {
-            runCatching { pfd.close() }
-            throw t
-        }
-    }
-
-    private suspend fun closeRendererForPath(path: String) {
-        rendererMutex.withLock {
-            openRenderers.remove(path)?.let { (pfd, renderer) ->
-                runCatching { renderer.close() }
-                runCatching { pfd.close() }
-            }
-        }
-    }
-
-    private suspend fun closeAllRenderers() {
-        rendererMutex.withLock {
-            openRenderers.values.forEach { (pfd, renderer) ->
-                runCatching { renderer.close() }
-                runCatching { pfd.close() }
-            }
-            openRenderers.clear()
-        }
-    }
-
-    private fun ensureSessionDir(subFolder: String): File {
-        val root = sessionTempDir ?: File(
-            getApplication<Application>().cacheDir,
-            "pdf_editor_tmp_${currentDocId}_${System.currentTimeMillis()}"
-        ).also { sessionTempDir = it }
-        return File(root, subFolder).apply { mkdirs() }
-    }
-
-    private fun cleanupSessionTempDir() {
-        val dir = sessionTempDir ?: return
-        sessionTempDir = null
-        runCatching { dir.deleteRecursively() }
-    }
-
-    private fun resolveUriDisplayName(uri: Uri): String? {
-        val resolver = getApplication<Application>().contentResolver
-        return runCatching {
-            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getString(0) else null
-            }
-        }.getOrNull()?.substringBeforeLast('.')
-    }
-
     override fun onCleared() {
         thumbJob?.cancel()
-        openRenderers.values.forEach { (pfd, renderer) ->
-            runCatching { renderer.close() }
-            runCatching { pfd.close() }
-        }
-        openRenderers.clear()
-        sessionTempDir?.let { dir -> runCatching { dir.deleteRecursively() } }
-        sessionTempDir = null
-        thumbCache.evictAll()
+        session.releaseOnCleared()
         super.onCleared()
     }
 
     companion object {
         private const val TAG = "PdfEditorVM"
-        private const val THUMB_TARGET_WIDTH_PX = 260
-        private const val MAX_THUMB_CACHE_BYTES = 12 * 1024 * 1024
     }
 }

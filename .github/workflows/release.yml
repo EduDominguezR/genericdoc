@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -13,6 +14,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Ejecutar comprobaciones previas de release
+        if: github.event_name == 'push'
+        run: bash scripts/check-release.sh "$GITHUB_REF_NAME"
 
       - uses: actions/setup-java@v4
         with:
@@ -21,50 +28,125 @@ jobs:
 
       - uses: android-actions/setup-android@v3
 
+      - uses: gradle/actions/setup-gradle@v4
+
       - name: Verificar que el tag coincide con versionName
+        if: github.event_name == 'push'
         run: |
           TAG="${GITHUB_REF_NAME#v}"
-          NAME=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts | head -1)
+          NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -1)
           if [ "$TAG" != "$NAME" ]; then
             echo "El tag ($TAG) no coincide con versionName ($NAME) en app/build.gradle.kts"
             exit 1
           fi
+
+      - name: Verificar que versionCode es estrictamente mayor que el tag anterior
+        if: github.event_name == 'push'
+        run: |
+          CURRENT_CODE=$(grep -oP 'versionCode\s*=\s*\K[0-9]+' app/build.gradle.kts | head -1)
+          if [ -z "$CURRENT_CODE" ]; then
+            echo "No se pudo leer versionCode en app/build.gradle.kts"
+            exit 1
+          fi
+
+          git fetch --tags --force
+          PREV_TAG=$(git tag --list 'v*' --sort=-v:refname | grep -Fxv "$GITHUB_REF_NAME" | head -n 1 || true)
+          if [ -z "$PREV_TAG" ]; then
+            echo "Primera release detectada ($GITHUB_REF_NAME, versionCode=$CURRENT_CODE); se omite la comparación."
+            exit 0
+          fi
+
+          PREV_CODE=$(git show "${PREV_TAG}:app/build.gradle.kts" 2>/dev/null | grep -oP 'versionCode\s*=\s*\K[0-9]+' | head -1 || true)
+          if [ -z "$PREV_CODE" ]; then
+            echo "No se pudo leer versionCode en ${PREV_TAG}:app/build.gradle.kts"
+            exit 1
+          fi
+
+          echo "Tag anterior: $PREV_TAG (versionCode=$PREV_CODE) -> Tag actual: $GITHUB_REF_NAME (versionCode=$CURRENT_CODE)"
+          if [ "$CURRENT_CODE" -le "$PREV_CODE" ]; then
+            echo "Error: versionCode actual ($CURRENT_CODE) debe ser estrictamente mayor que el del tag anterior $PREV_TAG ($PREV_CODE). Incrementa versionCode en app/build.gradle.kts antes de publicar."
+            exit 1
+          fi
+
+      - name: Ejecutar pruebas unitarias
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest --no-daemon
 
       - name: Preparar keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
 
-      - name: Compilar APK release y online
+      - name: Compilar APK release
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/release.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleRelease :app:assembleOnline --no-daemon
+          ./gradlew :app:assembleRelease --no-daemon
           ls -R app/build/outputs/apk
 
       - name: Renombrar APK y calcular hashes
         run: |
-          VER="${GITHUB_REF_NAME#v}"
+          if [ "${{ github.event_name }}" = "push" ]; then
+            VER="${GITHUB_REF_NAME#v}"
+          else
+            VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -1)
+          fi
           mkdir -p dist
           for f in app/build/outputs/apk/release/app-*-release.apk; do
             abi=$(basename "$f" | sed -E 's/^app-(.*)-release\.apk$/\1/')
             cp "$f" "dist/GenericDoc-${VER}-${abi}.apk"
           done
-          for f in app/build/outputs/apk/online/app-*-online.apk; do
-            abi=$(basename "$f" | sed -E 's/^app-(.*)-online\.apk$/\1/')
-            cp "$f" "dist/GenericDoc-online-${VER}-${abi}.apk"
-          done
           cd dist && sha256sum *.apk > SHA256SUMS && cat SHA256SUMS
 
+      - name: Resumen de APK y bibliotecas nativas (lib/)
+        run: |
+          echo "=== Tamaños de los APK ==="
+          ls -lh dist/*.apk
+          echo ""
+          for f in dist/*.apk; do
+            echo "=== Contenido de lib/ en $(basename "$f") ==="
+            unzip -l "$f" | grep "lib/" || echo "(sin entradas lib/)"
+            if unzip -l "$f" | grep -qE "lib/(x86|x86_64)/"; then
+              echo "ADVERTENCIA: se encontraron bibliotecas x86/x86_64 en $(basename "$f")"
+            fi
+          done
+
+      - name: Subir artefactos de prueba (workflow_dispatch)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: genericdoc-release-dryrun
+          path: dist/*
+          retention-days: 7
+
       - name: Crear o completar la Release
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          VER="${GITHUB_REF_NAME#v}"
+          NOTES_FILE="$RUNNER_TEMP/release_notes.md"
+          if [ -f "CHANGELOG.md" ]; then
+            awk -v ver="$VER" '
+              BEGIN { in_sec = 0 }
+              /^##[[:space:]]+/ {
+                if (in_sec) exit
+                if ($2 == ver) { in_sec = 1; next }
+              }
+              in_sec { print }
+            ' CHANGELOG.md > "$NOTES_FILE"
+          else
+            : > "$NOTES_FILE"
+          fi
+
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          elif [ -s "$NOTES_FILE" ] && grep -q '[^[:space:]]' "$NOTES_FILE"; then
+            gh release create "$GITHUB_REF_NAME" dist/* \
+              --title "GenericDoc $GITHUB_REF_NAME" --notes-file "$NOTES_FILE"
           else
             gh release create "$GITHUB_REF_NAME" dist/* \
               --title "GenericDoc $GITHUB_REF_NAME" --generate-notes

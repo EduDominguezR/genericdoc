@@ -9,8 +9,7 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   val isReleaseApkSplit = gradle.startParameter.taskNames.any {
-    it.contains("assembleRelease", ignoreCase = true) ||
-      it.contains("assembleOnline", ignoreCase = true)
+    it.contains("assembleRelease", ignoreCase = true)
   }
 
   defaultConfig {
@@ -81,12 +80,6 @@ android {
         signingConfigs.getByName("debug")
       }
     }
-    create("online") {
-      initWith(getByName("release"))
-      applicationIdSuffix = ".online"
-      versionNameSuffix = "-online"
-      matchingFallbacks += listOf("release")
-    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
@@ -103,18 +96,12 @@ android {
   }
 }
 
-androidComponents {
-  beforeVariants(selector().withBuildType("online")) { variantBuilder ->
-    variantBuilder.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
-  }
-}
-
 gradle.taskGraph.whenReady {
   val runningReleasePackaging = allTasks.any { task ->
     val name = task.name.lowercase()
     !name.contains("test") &&
       !name.contains("lint") &&
-      (name.contains("release") || name.contains("online")) &&
+      name.contains("release") &&
       (name.contains("assemble") || name.contains("bundle") || name.contains("package") || name.contains("sign"))
   }
   if (runningReleasePackaging) {
@@ -131,7 +118,7 @@ gradle.taskGraph.whenReady {
     }
     if (missing.isNotEmpty()) {
       throw GradleException(
-        "Falta configuración de firma para release/online: ${missing.joinToString(", ")}."
+        "Falta configuración de firma para release: ${missing.joinToString(", ")}."
       )
     }
   }

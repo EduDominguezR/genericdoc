@@ -106,6 +106,8 @@ data class UpdateUiState(
     val totalBytes: Long = 0L,
     val downloadedApkPath: String? = null,
     val downloadedDisplayLocation: String? = null,
+    val pendingInstallApkPath: String? = null,
+    val awaitingInstallPermission: Boolean = false,
     val statusMessage: String? = null,
     val availableUpdate: UpdateCheckOutcome.UpdateAvailable? = null
 )
@@ -116,7 +118,6 @@ data class ScanUiState(
     val settings: UserSettings = UserSettings(),
     val openCvReady: Boolean = false,
     val ocrInitWarning: String? = null,
-    val onlineFlavorSupported: Boolean = false,
     val isConnectionActive: Boolean = false,
     val isEnhancingOnline: Boolean = false,
     val onlineStatusMessage: String? = null,
@@ -138,23 +139,26 @@ data class ScanUiState(
         get() = pages.getOrNull(activePageIndex)
 
     val isOnlineModeEffective: Boolean
-        get() = AppModePolicy.isEffectiveOnline(onlineFlavorSupported, settings.appMode)
+        get() = AppModePolicy.isEffectiveOnline(settings.appMode)
 }
 
 object AppModePolicy {
-    fun isEffectiveOnline(onlineFlavorSupported: Boolean, mode: AppOperationMode): Boolean =
-        onlineFlavorSupported && mode == AppOperationMode.ONLINE
+    fun isEffectiveOnline(mode: AppOperationMode): Boolean =
+        mode == AppOperationMode.ONLINE
 
     fun canUseRemoteEnhance(
-        onlineFlavorSupported: Boolean,
         mode: AppOperationMode,
         onlineEnhanceEnabled: Boolean
-    ): Boolean = isEffectiveOnline(onlineFlavorSupported, mode) && onlineEnhanceEnabled
+    ): Boolean = isEffectiveOnline(mode) && onlineEnhanceEnabled
 
-    fun canUseUpdateService(
-        updateServiceSupported: Boolean,
-        mode: AppOperationMode
-    ): Boolean = updateServiceSupported && mode == AppOperationMode.ONLINE
+    fun canUseUpdateService(mode: AppOperationMode): Boolean =
+        isEffectiveOnline(mode)
+
+    fun shouldShowFirstLaunchModeDialog(
+        settingsLoaded: Boolean,
+        tutorialCompleted: Boolean,
+        appModeDialogShown: Boolean
+    ): Boolean = settingsLoaded && tutorialCompleted && !appModeDialogShown
 }
 
 object ScanBatchOps {

@@ -1,8 +1,11 @@
 package com.genericdoc.app
 
-import com.genericdoc.app.online.OfflineUpdateService
+import com.genericdoc.app.data.prefs.AppOperationMode
+import com.genericdoc.app.net.NetworkGate
+import com.genericdoc.app.online.GitHubUpdateService
 import com.genericdoc.app.online.UpdateAssetInfo
 import com.genericdoc.app.online.UpdateCheckOutcome
+import com.genericdoc.app.online.UpdateDownloadOutcome
 import com.genericdoc.app.online.UpdatePure
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -69,29 +72,8 @@ class UpdatePureTest {
     }
 
     @Test
-    fun `selectCompatibleOnlineAsset prefers matching ABI falls back to universal and ignores offline APKs`() {
-        val offlineOnlyAssets = listOf(
-            UpdateAssetInfo(
-                name = "GenericDoc-1.1-arm64-v8a.apk",
-                downloadUrl = "https://github.com/EduDominguezR/genericdoc/releases/download/v1.1/GenericDoc-1.1-arm64-v8a.apk"
-            ),
-            UpdateAssetInfo(
-                name = "GenericDoc-1.1-universal.apk",
-                downloadUrl = "https://github.com/EduDominguezR/genericdoc/releases/download/v1.1/GenericDoc-1.1-universal.apk"
-            )
-        )
-        assertNull(
-            UpdatePure.selectCompatibleOnlineAsset(
-                assets = offlineOnlyAssets,
-                supportedAbis = listOf("arm64-v8a", "armeabi-v7a")
-            )
-        )
-
-        val mixedAssets = offlineOnlyAssets + listOf(
-            UpdateAssetInfo(
-                name = "GenericDoc-online-1.1-armeabi-v7a.apk",
-                downloadUrl = "https://github.com/EduDominguezR/genericdoc/releases/download/v1.1/GenericDoc-online-1.1-armeabi-v7a.apk"
-            ),
+    fun `selectCompatibleAsset prefers matching ABI falls back to universal and ignores legacy online APKs`() {
+        val legacyOnlyAssets = listOf(
             UpdateAssetInfo(
                 name = "GenericDoc-online-1.1-arm64-v8a.apk",
                 downloadUrl = "https://github.com/EduDominguezR/genericdoc/releases/download/v1.1/GenericDoc-online-1.1-arm64-v8a.apk"
@@ -101,18 +83,39 @@ class UpdatePureTest {
                 downloadUrl = "https://github.com/EduDominguezR/genericdoc/releases/download/v1.1/GenericDoc-online-1.1-universal.apk"
             )
         )
+        assertNull(
+            UpdatePure.selectCompatibleAsset(
+                assets = legacyOnlyAssets,
+                supportedAbis = listOf("arm64-v8a", "armeabi-v7a")
+            )
+        )
 
-        val arm64Preferred = UpdatePure.selectCompatibleOnlineAsset(
+        val mixedAssets = legacyOnlyAssets + listOf(
+            UpdateAssetInfo(
+                name = "GenericDoc-1.1-armeabi-v7a.apk",
+                downloadUrl = "https://github.com/EduDominguezR/genericdoc/releases/download/v1.1/GenericDoc-1.1-armeabi-v7a.apk"
+            ),
+            UpdateAssetInfo(
+                name = "GenericDoc-1.1-arm64-v8a.apk",
+                downloadUrl = "https://github.com/EduDominguezR/genericdoc/releases/download/v1.1/GenericDoc-1.1-arm64-v8a.apk"
+            ),
+            UpdateAssetInfo(
+                name = "GenericDoc-1.1-universal.apk",
+                downloadUrl = "https://github.com/EduDominguezR/genericdoc/releases/download/v1.1/GenericDoc-1.1-universal.apk"
+            )
+        )
+
+        val arm64Preferred = UpdatePure.selectCompatibleAsset(
             assets = mixedAssets,
             supportedAbis = listOf("arm64-v8a", "armeabi-v7a")
         )
-        assertEquals("GenericDoc-online-1.1-arm64-v8a.apk", arm64Preferred?.name)
+        assertEquals("GenericDoc-1.1-arm64-v8a.apk", arm64Preferred?.name)
 
-        val universalFallback = UpdatePure.selectCompatibleOnlineAsset(
+        val universalFallback = UpdatePure.selectCompatibleAsset(
             assets = mixedAssets,
             supportedAbis = listOf("x86_64")
         )
-        assertEquals("GenericDoc-online-1.1-universal.apk", universalFallback?.name)
+        assertEquals("GenericDoc-1.1-universal.apk", universalFallback?.name)
     }
 
     @Test
@@ -168,17 +171,79 @@ class UpdatePureTest {
     }
 
     @Test
-    fun `OfflineUpdateService is unsupported and never active`() = runBlocking {
-        val service = OfflineUpdateService()
-        assertFalse(service.isSupported)
+    fun `GitHubUpdateService blocks checks and downloads when NetworkGate is OFFLINE`() = runBlocking {
+        NetworkGate.resetForTest()
+        NetworkGate.setMode(AppOperationMode.OFFLINE)
+        val service = GitHubUpdateService()
         assertFalse(service.isConnectionActive)
         val outcome = service.checkForUpdates("1.0", listOf("arm64-v8a"))
-        assertTrue(outcome is UpdateCheckOutcome.UnavailableInOfflineBuild)
+        assertTrue(outcome is UpdateCheckOutcome.Failed)
         val dlOutcome = service.downloadUpdate(
-            asset = UpdateAssetInfo("GenericDoc-online-1.1-arm64-v8a.apk", "https://github.com/a.apk"),
+            asset = UpdateAssetInfo("GenericDoc-1.1-arm64-v8a.apk", "https://github.com/a.apk"),
             expectedSha256 = "a".repeat(64),
             destinationDir = tempFolder.newFolder("offline_dl")
         )
-        assertTrue(dlOutcome is com.genericdoc.app.online.UpdateDownloadOutcome.UnavailableInOfflineBuild)
+        assertTrue(dlOutcome is UpdateDownloadOutcome.Failed)
+    }
+
+    @Test
+    fun `markdownNotesToPlainText formats real CHANGELOG 1_0 entry cleanly`() {
+        val changelogEntry = """
+            Fecha: 2026-12-18
+
+            ### Novedades iniciales
+            - **Escaneo de documentos:** detección automática de bordes y corrección de perspectiva con OpenCV, avisos de calidad en tiempo real (poca luz, sombras, desenfoque), recorte manual de cuatro esquinas, rotación, brillo, contraste, filtros (Original, Mejorado, Grises y Blanco y negro), firma y marca de agua.
+            - **OCR sin conexión:** reconocimiento de texto local en español e inglés (`eng` y `spa` incluidos en la app) para crear PDFs buscables (A4, A5, Carta, Legal) y buscar dentro de la Biblioteca.
+            - **12 herramientas PDF integradas:** PDF a imágenes, PDF a imagen larga, unir, extraer, reordenar, comprimir, proteger con contraseña, firmar, marca de agua y exportación básica a Word (`.docx`), PowerPoint (`.pptx`) y Excel (`.xlsx`).
+            - **Visor de documentos guardados:** apertura y lectura interna de documentos escaneados y PDFs generados desde herramientas, con copia interna para compartir y editar de forma fiable.
+            - **Edición de documentos y PDFs guardados:** agregar páginas (escaneo, galería u otro PDF con selección de rangos), borrar, reordenar, duplicar y rotar páginas sin sobrescribir hasta guardar.
+            - **Modo Offline/Online unificado:** aplicación única (`com.genericdoc.app`) que funciona sin conexión por defecto. Todas las peticiones salientes pasan por `NetworkGate` y requieren activar Modo Online; las actualizaciones desde GitHub Releases verifican SHA-256, nombre de paquete, firma (con soporte de múltiples firmantes y rotación de claves en API 28+) y `versionCode` superior.
+            - **Información de versión en Ajustes:** muestra la versión instalada (`versionName` y `versionCode`) y el modo activo (Offline/Online) sin realizar peticiones de red.
+        """.trimIndent()
+
+        val plain = UpdatePure.markdownNotesToPlainText(changelogEntry)
+        assertTrue(plain.startsWith("Fecha: 2026-12-18\n\nNovedades iniciales\n• Escaneo de documentos:"))
+        assertFalse(plain.contains("###"))
+        assertFalse(plain.contains("**"))
+        assertFalse(plain.contains("`"))
+        assertTrue(plain.contains("• OCR sin conexión: reconocimiento de texto local en español e inglés (eng y spa incluidos en la app)"))
+        assertTrue(plain.contains("(com.genericdoc.app)"))
+        assertTrue(plain.contains("versionName y versionCode"))
+    }
+
+    @Test
+    fun `markdownNotesToPlainText handles links code HTML nested lists underscores and plain text`() {
+        val raw = """
+            ## Título principal
+            Revisa [la guía](https://github.com/EduDominguezR/genericdoc) y el archivo `GenericDoc_1.0_arm64-v8a.apk`.
+            <b>Negrita HTML</b>, __negrita md__, *cursiva*, _otra cursiva_, ***ambas*** y ___también___.
+            - Elemento 1
+              - Sub-elemento A
+              * Sub-elemento B
+            ### Segunda sección
+            Texto plano con mi_variable_interna y <!-- comentario --> fin.
+            ```kotlin
+            val x = 1
+            ```
+        """.trimIndent()
+
+        val expected = """
+            Título principal
+            Revisa la guía y el archivo GenericDoc_1.0_arm64-v8a.apk.
+            Negrita HTML, negrita md, cursiva, otra cursiva, ambas y también.
+            • Elemento 1
+              • Sub-elemento A
+              • Sub-elemento B
+
+            Segunda sección
+            Texto plano con mi_variable_interna y  fin.
+            val x = 1
+        """.trimIndent()
+
+        assertEquals(expected, UpdatePure.markdownNotesToPlainText(raw))
+
+        val plainOnly = "Sin formato.\nSegunda línea normal."
+        assertEquals(plainOnly, UpdatePure.markdownNotesToPlainText(plainOnly))
+        assertEquals("", UpdatePure.markdownNotesToPlainText("   \n  "))
     }
 }

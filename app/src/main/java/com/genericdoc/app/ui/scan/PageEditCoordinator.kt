@@ -412,10 +412,6 @@ internal class PageEditCoordinator(
 
     fun enhanceActivePageOnline() {
         val stateSnapshot = uiState.value
-        if (!onlineServices.isOnlineFlavorSupported) {
-            uiState.update { it.copy(onlineStatusMessage = app.getString(R.string.vm_offline_blocked)) }
-            return
-        }
         if (stateSnapshot.settings.appMode != AppOperationMode.ONLINE) {
             uiState.update { it.copy(onlineStatusMessage = app.getString(R.string.vm_online_mode_required)) }
             return
@@ -449,7 +445,6 @@ internal class PageEditCoordinator(
             when (val result = onlineServices.enhancePageRemote(strippedBytes, endpoint)) {
                 is OnlineActionResult.Success -> applyEnhancedResult(pageId, index, result)
                 is OnlineActionResult.Failed -> uiState.update { it.copy(onlineStatusMessage = result.reason) }
-                is OnlineActionResult.UnavailableInOfflineBuild -> uiState.update { it.copy(onlineStatusMessage = result.reason) }
             }
         } catch (_: CancellationException) {
             uiState.update { it.copy(onlineStatusMessage = app.getString(R.string.vm_online_cancelled)) }

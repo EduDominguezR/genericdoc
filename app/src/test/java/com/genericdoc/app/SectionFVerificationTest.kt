@@ -390,10 +390,21 @@ class SectionFVerificationTest {
     }
 
     @Test
-    fun `offline manifest and backup rules forbid backup and internet permission`() {
+    fun `unified manifest and backup rules forbid backup and enforce https-only network config`() {
         val manifest = resolveAppFile("src/main/AndroidManifest.xml").readText()
         assertTrue(manifest.contains("""android:allowBackup="false""""))
-        assertFalse(manifest.contains("android.permission.INTERNET"))
+        assertTrue(manifest.contains("android.permission.INTERNET"))
+        assertTrue(manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"))
+        assertTrue(manifest.contains("""android:usesCleartextTraffic="false""""))
+        assertTrue(manifest.contains("""android:networkSecurityConfig="@xml/network_security_config""""))
+
+        val nsc = resolveAppFile("src/main/res/xml/network_security_config.xml").readText()
+        assertTrue(nsc.contains("""cleartextTrafficPermitted="false""""))
+
+        val filePaths = resolveAppFile("src/main/res/xml/file_paths.xml").readText()
+        assertTrue(filePaths.contains("exports/"))
+        assertTrue(filePaths.contains("updates/"))
+        assertFalse(filePaths.contains("docs/"))
 
         val backupRules = resolveAppFile("src/main/res/xml/backup_rules.xml").readText()
         assertFalse(backupRules.contains("<include"))

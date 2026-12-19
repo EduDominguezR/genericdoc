@@ -17,45 +17,69 @@ class AppModePolicyTest {
         assertEquals(AppOperationMode.OFFLINE, settings.appMode)
         assertFalse(settings.onlineEnabled)
         assertFalse(settings.autoCheckUpdatesEnabled)
+        assertFalse(settings.appModeDialogShown)
 
-        val stateOnOnlineBuild = ScanUiState(
-            onlineFlavorSupported = true,
-            settings = settings
-        )
-        assertFalse(stateOnOnlineBuild.isOnlineModeEffective)
+        val state = ScanUiState(settings = settings)
+        assertFalse(state.isOnlineModeEffective)
     }
 
     @Test
-    fun `AppModePolicy requires both online build support and ONLINE mode`() {
-        assertFalse(AppModePolicy.isEffectiveOnline(onlineFlavorSupported = false, mode = AppOperationMode.OFFLINE))
-        assertFalse(AppModePolicy.isEffectiveOnline(onlineFlavorSupported = false, mode = AppOperationMode.ONLINE))
-        assertFalse(AppModePolicy.isEffectiveOnline(onlineFlavorSupported = true, mode = AppOperationMode.OFFLINE))
-        assertTrue(AppModePolicy.isEffectiveOnline(onlineFlavorSupported = true, mode = AppOperationMode.ONLINE))
+    fun `AppModePolicy depends strictly on AppOperationMode and feature toggles`() {
+        assertFalse(AppModePolicy.isEffectiveOnline(AppOperationMode.OFFLINE))
+        assertTrue(AppModePolicy.isEffectiveOnline(AppOperationMode.ONLINE))
 
         assertFalse(
             AppModePolicy.canUseRemoteEnhance(
-                onlineFlavorSupported = true,
                 mode = AppOperationMode.OFFLINE,
                 onlineEnhanceEnabled = true
             )
         )
         assertFalse(
             AppModePolicy.canUseRemoteEnhance(
-                onlineFlavorSupported = true,
                 mode = AppOperationMode.ONLINE,
                 onlineEnhanceEnabled = false
             )
         )
         assertTrue(
             AppModePolicy.canUseRemoteEnhance(
-                onlineFlavorSupported = true,
                 mode = AppOperationMode.ONLINE,
                 onlineEnhanceEnabled = true
             )
         )
 
-        assertFalse(AppModePolicy.canUseUpdateService(updateServiceSupported = true, mode = AppOperationMode.OFFLINE))
-        assertFalse(AppModePolicy.canUseUpdateService(updateServiceSupported = false, mode = AppOperationMode.ONLINE))
-        assertTrue(AppModePolicy.canUseUpdateService(updateServiceSupported = true, mode = AppOperationMode.ONLINE))
+        assertFalse(AppModePolicy.canUseUpdateService(AppOperationMode.OFFLINE))
+        assertTrue(AppModePolicy.canUseUpdateService(AppOperationMode.ONLINE))
+    }
+
+    @Test
+    fun `shouldShowFirstLaunchModeDialog shows once after tutorial completes`() {
+        assertFalse(
+            AppModePolicy.shouldShowFirstLaunchModeDialog(
+                settingsLoaded = false,
+                tutorialCompleted = true,
+                appModeDialogShown = false
+            )
+        )
+        assertFalse(
+            AppModePolicy.shouldShowFirstLaunchModeDialog(
+                settingsLoaded = true,
+                tutorialCompleted = false,
+                appModeDialogShown = false
+            )
+        )
+        assertTrue(
+            AppModePolicy.shouldShowFirstLaunchModeDialog(
+                settingsLoaded = true,
+                tutorialCompleted = true,
+                appModeDialogShown = false
+            )
+        )
+        assertFalse(
+            AppModePolicy.shouldShowFirstLaunchModeDialog(
+                settingsLoaded = true,
+                tutorialCompleted = true,
+                appModeDialogShown = true
+            )
+        )
     }
 }

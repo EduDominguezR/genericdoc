@@ -2,6 +2,8 @@ package com.genericdoc.app.online
 
 import android.content.Context
 import com.genericdoc.app.R
+import com.genericdoc.app.net.NetworkGate
+import com.genericdoc.app.net.OfflineModeException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -13,6 +15,7 @@ import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
+import java.util.concurrent.atomic.AtomicInteger
 
 class HttpOnlineServices(
     private val connectTimeoutMs: Int = 15_000,
@@ -21,18 +24,24 @@ class HttpOnlineServices(
     private val context: Context? = null
 ) : OnlineServices {
 
-    override val isOnlineFlavorSupported: Boolean = true
-
-    @Volatile
-    private var activeRequests: Int = 0
+    private val activeRequests = AtomicInteger(0)
 
     override val isConnectionActive: Boolean
-        get() = activeRequests > 0
+        get() = activeRequests.get() > 0
 
     override suspend fun enhancePageRemote(
         strippedJpegBytes: ByteArray,
         endpointUrl: String
     ): OnlineActionResult = withContext(Dispatchers.IO) {
+        try {
+            NetworkGate.requireOnline()
+        } catch (_: OfflineModeException) {
+            return@withContext OnlineActionResult.Failed(
+                context?.getString(R.string.vm_online_mode_required)
+                    ?: "Switch to Online mode to use internet features."
+            )
+        }
+
         val cleanUrl = endpointUrl.trim()
         if (cleanUrl.isEmpty()) {
             return@withContext OnlineActionResult.Failed(
@@ -49,11 +58,11 @@ class HttpOnlineServices(
 
         val payloadNoExif = JpegMetadataSanitizer.stripExifMetadata(strippedJpegBytes)
         var conn: HttpURLConnection? = null
-        activeRequests++
+        activeRequests.incrementAndGet()
         try {
             val url = URL(cleanUrl)
             validateUrl(url)
-            conn = (url.openConnection() as HttpURLConnection).apply {
+            conn = NetworkGate.openConnection(url).apply {
                 connectTimeout = connectTimeoutMs
                 readTimeout = readTimeoutMs
                 requestMethod = "POST"
@@ -92,6 +101,11 @@ class HttpOnlineServices(
             )
         } catch (ce: CancellationException) {
             throw ce
+        } catch (_: OfflineModeException) {
+            OnlineActionResult.Failed(
+                context?.getString(R.string.vm_online_mode_required)
+                    ?: "Switch to Online mode to use internet features."
+            )
         } catch (_: SocketTimeoutException) {
             OnlineActionResult.Failed(
                 context?.getString(R.string.vm_online_timeout)
@@ -117,7 +131,7 @@ class HttpOnlineServices(
                     ?: "Online enhancement failed."
             )
         } finally {
-            activeRequests = (activeRequests - 1).coerceAtLeast(0)
+            activeRequests.updateAndGet { (it - 1).coerceAtLeast(0) }
             runCatching { conn?.disconnect() }
         }
     }

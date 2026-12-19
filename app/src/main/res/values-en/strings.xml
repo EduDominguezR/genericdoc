@@ -211,10 +211,6 @@
     <string name="settings_view_tutorial">View tutorial</string>
     <string name="settings_view_tutorial_subtitle">Step-by-step guide on screen and by voice</string>
     <string name="settings_connection_title">Connection</string>
-    <string name="settings_connection_offline_badge">Offline</string>
-    <string name="settings_connection_on_badge">Active</string>
-    <string name="settings_connection_off_badge">Off</string>
-    <string name="settings_connection_fdroid_info">Offline build active (F-Droid): no INTERNET permission, no networking classes, no telemetry, and no Google Play Services.</string>
     <string name="settings_connection_active">Connection active</string>
     <string name="settings_enhance_online_title">Enhance online</string>
     <string name="settings_enhance_online_subtitle">Optional, off by default.</string>
@@ -356,7 +352,6 @@
     <string name="vm_online_bad_image">Server response did not contain a valid image. Local copy kept.</string>
     <string name="vm_online_cancelled">Request cancelled. Local page kept.</string>
     <string name="vm_online_failed">Online enhancement failed. Local result kept.</string>
-    <string name="vm_offline_blocked">Offline build without INTERNET permission. Local OpenCV processing kept.</string>
     <string name="vm_export_need_page">Scan at least one page first.</string>
     <string name="vm_export_preparing">Preparing pages and OCR layer…</string>
     <string name="vm_export_ocr_progress">Recognizing text page %1$d/%2$d…</string>
@@ -401,7 +396,6 @@
 
     <!-- Saved document viewer -->
     <string name="action_open">Open</string>
-    <string name="action_edit">Edit</string>
     <string name="viewer_page_indicator">Page %1$d of %2$d</string>
     <string name="viewer_loading">Loading document…</string>
     <string name="viewer_missing_file_title">File unavailable</string>
@@ -439,7 +433,6 @@
     <string name="pdf_editor_downloads_saved">Copy saved to %1$s</string>
     <string name="pdf_editor_downloads_notice">Saving updates the in-app PDF. Use \"Save copy to Downloads\" if you want an exported copy.</string>
     <string name="pdf_editor_selected_count">%1$d selected</string>
-    <string name="pdf_editor_select_hint">Tap pages to select them</string>
     <string name="pdf_editor_add_pages">Add pages</string>
     <string name="pdf_editor_add_from_pdf">From another PDF</string>
     <string name="pdf_editor_add_from_images">From images</string>
@@ -478,8 +471,6 @@
     <string name="update_available_title">New version %1$s</string>
     <string name="update_available_file">File: %1$s</string>
     <string name="update_available_sha256">SHA-256: %1$s</string>
-    <string name="update_available_browser_note">Opens in your external browser to download the APK from GitHub.</string>
-    <string name="update_download_action">Download</string>
     <string name="update_open_releases_action">View releases</string>
     <string name="update_error_rate_limit">GitHub rate limit reached (HTTP %1$d). Please try again later.</string>
     <string name="update_error_http">GitHub returned HTTP error %1$d.</string>
@@ -488,8 +479,6 @@
     <string name="update_error_failed">Could not check for updates.</string>
     <string name="update_download_progress">Downloading update (%1$d %%)…</string>
     <string name="update_download_progress_indeterminate">Downloading update…</string>
-    <string name="update_download_verified_saved">APK verified with SHA-256 and saved to %1$s.</string>
-    <string name="update_share_apk_action">Share APK</string>
     <string name="update_error_missing_sha256">No SHA-256 checksum was found to verify the APK.</string>
     <string name="update_error_sha256_mismatch">SHA-256 verification failed. The downloaded file was deleted.</string>
     <string name="update_error_file_too_large">The APK file exceeds the maximum allowed size.</string>
@@ -497,12 +486,27 @@
     <string name="app_mode_online">Online</string>
     <string name="app_mode_chip_offline">Offline mode</string>
     <string name="app_mode_chip_online">Online mode</string>
-    <string name="app_mode_chip_online_unavailable">Online (no network)</string>
     <string name="app_mode_dialog_title">App mode</string>
     <string name="app_mode_offline_desc">Everything works 100% locally on your device (scanning, OCR, PDF, and library without internet).</string>
-    <string name="app_mode_online_desc">Enables optional internet features (GitHub updates and remote HTTPS enhancement) on the online variant.</string>
+    <string name="app_mode_online_desc">Enables optional internet features (GitHub updates and remote HTTPS enhancement on your server).</string>
     <string name="settings_app_mode_label">Operation mode</string>
-    <string name="settings_app_mode_offline_info">Offline mode active: all outgoing network connections are disabled and blocked.</string>
-    <string name="settings_app_mode_online_fdroid_note">Online mode is selected, but this build does not include the INTERNET permission or HTTP client. Install the online variant to use internet features.</string>
+    <string name="settings_app_mode_offline_info">GenericDoc works offline by default and makes no connections in Offline mode. It declares the Internet permission solely to offer, if you enable it, update checks and online enhancement with your own server.</string>
     <string name="vm_online_mode_required">Switch to Online mode to use internet features.</string>
+    <string name="first_launch_mode_title">How do you want to use GenericDoc?</string>
+    <string name="first_launch_mode_body">You can change this anytime from Library or Settings.\n\nGenericDoc works offline by default and makes no connections in Offline mode. It declares the Internet permission solely to offer, if you enable it, update checks and online enhancement with your own server.\n\n• Offline: everything runs 100% on your phone.\n• Online: enables only the Internet options you turn on.</string>
+    <string name="first_launch_mode_offline_btn">Offline (recommended)</string>
+    <string name="first_launch_mode_online_btn">Online</string>
+    <string name="update_download_install_action">Download &amp; install</string>
+    <string name="update_install_action">Install update</string>
+    <string name="update_open_install_settings_action">Allow installation</string>
+    <string name="update_install_permission_needed">To install the downloaded update, allow GenericDoc to install apps from this source. When you return, installation will continue automatically.</string>
+    <string name="update_installer_launched">Opening Android installer…</string>
+    <string name="update_error_signature_mismatch">This update is not signed with the same key and was deleted for safety.</string>
+    <string name="update_error_package_mismatch">The downloaded package does not match GenericDoc and was deleted.</string>
+    <string name="update_error_version_not_newer">The downloaded APK is not newer than the installed version and was deleted.</string>
+    <string name="update_error_invalid_apk">Could not verify the downloaded APK file and it was deleted.</string>
+    <string name="update_error_installer_unavailable">No compatible installer was found on this device.</string>
+    <string name="update_error_settings_unavailable">Could not open app installation settings.</string>
+    <string name="settings_about_title">About</string>
+    <string name="settings_version_label_format">Version %1$s (%2$d) · %3$s mode</string>
 </resources>

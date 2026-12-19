@@ -32,7 +32,6 @@ sealed interface UpdateCheckOutcome {
 
     data object UpToDate : UpdateCheckOutcome
     data class Failed(val reason: String, val isRateLimited: Boolean = false) : UpdateCheckOutcome
-    data object UnavailableInOfflineBuild : UpdateCheckOutcome
 }
 
 sealed interface UpdateDownloadOutcome {
@@ -46,17 +45,13 @@ sealed interface UpdateDownloadOutcome {
         val reason: String,
         val sha256Mismatch: Boolean = false
     ) : UpdateDownloadOutcome
-
-    data object UnavailableInOfflineBuild : UpdateDownloadOutcome
 }
 
 /**
- * Contrato de comprobación y descarga de actualizaciones.
- * En el build offline (debug/release F-Droid) se usa [OfflineUpdateService] sin permisos ni clases de red.
- * En el build online se usa la implementación de GitHub Releases en src/online.
+ * Contrato de comprobación y descarga de actualizaciones desde GitHub Releases.
+ * Toda petición pasa por [com.genericdoc.app.net.NetworkGate], bloqueándose en Modo Offline.
  */
 interface UpdateService {
-    val isSupported: Boolean
     val isConnectionActive: Boolean
 
     suspend fun checkForUpdates(
@@ -72,28 +67,12 @@ interface UpdateService {
     ): UpdateDownloadOutcome
 }
 
-class OfflineUpdateService : UpdateService {
-    override val isSupported: Boolean = false
-    override val isConnectionActive: Boolean = false
-
-    override suspend fun checkForUpdates(
-        currentVersionName: String,
-        supportedAbis: List<String>
-    ): UpdateCheckOutcome = UpdateCheckOutcome.UnavailableInOfflineBuild
-
-    override suspend fun downloadUpdate(
-        asset: UpdateAssetInfo,
-        expectedSha256: String?,
-        destinationDir: File,
-        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit
-    ): UpdateDownloadOutcome = UpdateDownloadOutcome.UnavailableInOfflineBuild
-}
-
 object UpdatePure {
     const val GITHUB_LATEST_RELEASE_URL =
         "https://api.github.com/repos/EduDominguezR/genericdoc/releases/latest"
     const val GITHUB_RELEASES_WEB_URL =
         "https://github.com/EduDominguezR/genericdoc/releases/latest"
+    const val AUTO_CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L
 
     val ALLOWED_HOSTS: Set<String> = setOf(
         "api.github.com",
@@ -213,25 +192,42 @@ object UpdatePure {
     fun isRemoteNewer(remoteTag: String, currentVersionName: String): Boolean =
         compareVersions(remoteTag, currentVersionName) > 0
 
-    fun selectCompatibleOnlineAsset(
+    fun shouldRunAutoCheck(
+        nowMs: Long,
+        lastCheckAtMs: Long,
+        intervalMs: Long = AUTO_CHECK_INTERVAL_MS
+    ): Boolean {
+        if (lastCheckAtMs <= 0L) return true
+        return (nowMs - lastCheckAtMs) >= intervalMs
+    }
+
+    fun shouldResumePendingInstall(
+        pendingApkPath: String?,
+        apkExists: Boolean,
+        canInstallPackages: Boolean
+    ): Boolean = !pendingApkPath.isNullOrBlank() && apkExists && canInstallPackages
+
+    fun selectCompatibleAsset(
         assets: List<UpdateAssetInfo>,
         supportedAbis: List<String>
     ): UpdateAssetInfo? {
-        val onlineApks = assets.filter { asset ->
-            asset.name.startsWith("GenericDoc-online-") && asset.name.endsWith(".apk")
+        val appApks = assets.filter { asset ->
+            asset.name.startsWith("GenericDoc-") &&
+                !asset.name.startsWith("GenericDoc-online-") &&
+                asset.name.endsWith(".apk", ignoreCase = true)
         }
-        if (onlineApks.isEmpty()) return null
+        if (appApks.isEmpty()) return null
 
         for (rawAbi in supportedAbis) {
             val abi = rawAbi.trim()
             if (abi.isEmpty()) continue
-            val match = onlineApks.firstOrNull { asset ->
+            val match = appApks.firstOrNull { asset ->
                 asset.name.endsWith("-$abi.apk", ignoreCase = true)
             }
             if (match != null) return match
         }
 
-        return onlineApks.firstOrNull { asset ->
+        return appApks.firstOrNull { asset ->
             asset.name.endsWith("-universal.apk", ignoreCase = true) ||
                 asset.name.contains("universal", ignoreCase = true)
         }
@@ -305,11 +301,78 @@ object UpdatePure {
     fun sanitizeApkFileName(rawName: String): String {
         val base = rawName.substringAfterLast('/').substringAfterLast('\\').trim()
         val cleaned = base.replace(FILE_NAME_UNSAFE_REGEX, "_").trimStart('.')
-        val nonEmpty = cleaned.ifBlank { "GenericDoc-online-update.apk" }
+        val nonEmpty = cleaned.ifBlank { "GenericDoc-update.apk" }
         return if (nonEmpty.endsWith(".apk", ignoreCase = true)) nonEmpty else "$nonEmpty.apk"
     }
 
+    fun markdownNotesToPlainText(markdown: String): String {
+        if (markdown.isBlank()) return ""
+        val normalized = markdown.replace("\r\n", "\n").replace("\r", "\n")
+        val withoutComments = HTML_COMMENT_REGEX.replace(normalized, "")
+        val outLines = ArrayList<String>()
+
+        for (rawLine in withoutComments.split('\n')) {
+            if (CODE_FENCE_REGEX.matches(rawLine.trim())) continue
+
+            val headingMatch = HEADING_REGEX.matchEntire(rawLine.trim())
+            if (headingMatch != null) {
+                val headingText = cleanInlineMarkdown(headingMatch.groupValues[1]).trim()
+                if (headingText.isNotEmpty()) {
+                    if (outLines.isNotEmpty() && outLines.last().isNotEmpty()) {
+                        outLines.add("")
+                    }
+                    outLines.add(headingText)
+                }
+                continue
+            }
+
+            val listMatch = LIST_ITEM_REGEX.matchEntire(rawLine)
+            if (listMatch != null) {
+                val indent = listMatch.groupValues[1]
+                val itemText = cleanInlineMarkdown(listMatch.groupValues[2]).trim()
+                outLines.add("$indent• $itemText")
+                continue
+            }
+
+            val cleaned = cleanInlineMarkdown(rawLine).trimEnd()
+            if (cleaned.isEmpty()) {
+                if (outLines.isNotEmpty() && outLines.last().isNotEmpty()) {
+                    outLines.add("")
+                }
+            } else {
+                outLines.add(cleaned)
+            }
+        }
+
+        return outLines.joinToString("\n").trim()
+    }
+
+    private fun cleanInlineMarkdown(text: String): String {
+        var result = HTML_TAG_REGEX.replace(text, "")
+        result = MARKDOWN_LINK_REGEX.replace(result) { it.groupValues[1] }
+        result = result.replace("`", "")
+        result = BOLD_ITALIC_STAR_REGEX.replace(result) { it.groupValues[1] }
+        result = BOLD_ITALIC_UNDER_REGEX.replace(result) { it.groupValues[1] }
+        result = BOLD_STAR_REGEX.replace(result) { it.groupValues[1] }
+        result = BOLD_UNDER_REGEX.replace(result) { it.groupValues[1] }
+        result = ITALIC_STAR_REGEX.replace(result) { it.groupValues[1] }
+        result = ITALIC_UNDER_REGEX.replace(result) { it.groupValues[1] }
+        return result
+    }
+
     private val FILE_NAME_UNSAFE_REGEX = Regex("[^a-zA-Z0-9._-]")
+    private val HTML_COMMENT_REGEX = Regex("""<!--[\s\S]*?-->""")
+    private val HTML_TAG_REGEX = Regex("""</?[a-zA-Z][a-zA-Z0-9-]*(?:\s+[^<>]*)?/?>""")
+    private val CODE_FENCE_REGEX = Regex("""^```.*$""")
+    private val HEADING_REGEX = Regex("""^#{1,6}\s+(.*)$""")
+    private val LIST_ITEM_REGEX = Regex("""^(\s*)[-*]\s+(.*)$""")
+    private val MARKDOWN_LINK_REGEX = Regex("""\[([^\]]+)\]\([^)]+\)""")
+    private val BOLD_ITALIC_STAR_REGEX = Regex("""\*\*\*([^*]+)\*\*\*""")
+    private val BOLD_ITALIC_UNDER_REGEX = Regex("""(?<![\p{L}\p{N}_])___([^_]+)___(?![\p{L}\p{N}_])""")
+    private val BOLD_STAR_REGEX = Regex("""\*\*([^*]+)\*\*""")
+    private val BOLD_UNDER_REGEX = Regex("""(?<![\p{L}\p{N}_])__([^_]+)__(?![\p{L}\p{N}_])""")
+    private val ITALIC_STAR_REGEX = Regex("""(?<!\*)\*([^*\s](?:[^*]*?[^*\s])?)\*(?!\*)""")
+    private val ITALIC_UNDER_REGEX = Regex("""(?<![\p{L}\p{N}_])_([^_\s](?:[^_]*?[^_\s])?)_(?![\p{L}\p{N}_])""")
 
     private fun bytesToHex(bytes: ByteArray): String {
         val sb = StringBuilder(bytes.size * 2)

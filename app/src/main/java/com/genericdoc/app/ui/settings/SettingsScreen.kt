@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.genericdoc.app.BuildConfig
 import com.genericdoc.app.R
 import com.genericdoc.app.data.prefs.AppOperationMode
 import com.genericdoc.app.export.ExportFormat
@@ -159,6 +160,7 @@ fun SettingsScreen(
                 genericDocStampEnabled = state.settings.genericDocStampEnabled,
                 onToggleGenericDocStamp = onToggleGenericDocStamp
             )
+            AboutVersionCard(appMode = state.settings.appMode)
             PrivacyLocalPill()
         }
     }
@@ -328,10 +330,10 @@ private fun ConnectionSettingsCard(
             icon = Icons.Rounded.Shield,
             title = stringResource(R.string.settings_connection_title),
             value = stringResource(
-                when {
-                    state.settings.appMode == AppOperationMode.OFFLINE -> R.string.app_mode_offline
-                    !state.onlineFlavorSupported -> R.string.app_mode_chip_online_unavailable
-                    else -> R.string.app_mode_online
+                if (state.settings.appMode == AppOperationMode.OFFLINE) {
+                    R.string.app_mode_offline
+                } else {
+                    R.string.app_mode_online
                 }
             )
         )
@@ -347,52 +349,27 @@ private fun ConnectionSettingsCard(
             onSelect = onSelectAppMode,
             modifier = Modifier.testTag("settings_app_mode_row")
         )
-        when {
-            state.settings.appMode == AppOperationMode.OFFLINE -> {
-                SurfaceCard(cornerRadius = 14.dp, containerColor = MaterialTheme.colorScheme.surfaceVariant) {
-                    Text(
-                        text = stringResource(R.string.settings_app_mode_offline_info),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
-                if (!state.onlineFlavorSupported) {
-                    Text(
-                        text = stringResource(R.string.settings_connection_fdroid_info),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            !state.onlineFlavorSupported -> {
-                SurfaceCard(cornerRadius = 14.dp, containerColor = MaterialTheme.colorScheme.surfaceVariant) {
-                    Text(
-                        text = stringResource(R.string.settings_app_mode_online_fdroid_note),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
+        if (state.settings.appMode == AppOperationMode.OFFLINE) {
+            SurfaceCard(cornerRadius = 14.dp, containerColor = MaterialTheme.colorScheme.surfaceVariant) {
                 Text(
-                    text = stringResource(R.string.settings_connection_fdroid_info),
+                    text = stringResource(R.string.settings_app_mode_offline_info),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(12.dp)
                 )
             }
-            else -> {
-                if (state.isConnectionActive) ActiveConnectionBanner()
-                OnlineEnhanceControls(
-                    onlineEnabled = state.settings.onlineEnabled,
-                    enhanceUrlDraft = enhanceUrlDraft,
-                    onlineStatusMessage = state.onlineStatusMessage,
-                    onToggleOnlineEnabled = onToggleOnlineEnabled,
-                    onUrlChanged = {
-                        enhanceUrlDraft = it
-                        onCustomEnhanceUrlChange(it)
-                    }
-                )
-            }
+        } else {
+            if (state.isConnectionActive) ActiveConnectionBanner()
+            OnlineEnhanceControls(
+                onlineEnabled = state.settings.onlineEnabled,
+                enhanceUrlDraft = enhanceUrlDraft,
+                onlineStatusMessage = state.onlineStatusMessage,
+                onToggleOnlineEnabled = onToggleOnlineEnabled,
+                onUrlChanged = {
+                    enhanceUrlDraft = it
+                    onCustomEnhanceUrlChange(it)
+                }
+            )
         }
     }
 }
@@ -547,6 +524,29 @@ private fun AdvancedSettingsCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AboutVersionCard(appMode: AppOperationMode) {
+    val modeLabel = stringResource(appMode.labelRes)
+    SettingsCardContainer(spacingDp = 8) {
+        SettingsRowHeader(
+            icon = Icons.Rounded.Info,
+            title = stringResource(R.string.settings_about_title),
+            value = ""
+        )
+        Text(
+            text = stringResource(
+                R.string.settings_version_label_format,
+                BuildConfig.VERSION_NAME,
+                BuildConfig.VERSION_CODE,
+                modeLabel
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("settings_version_label")
+        )
     }
 }
 

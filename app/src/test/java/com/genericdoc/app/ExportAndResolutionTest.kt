@@ -1,9 +1,11 @@
 package com.genericdoc.app
 
+import com.genericdoc.app.data.prefs.AppOperationMode
 import com.genericdoc.app.export.DocumentExporter
 import com.genericdoc.app.export.ExportSizeEstimator
 import com.genericdoc.app.export.defaultDocumentName
-import com.genericdoc.app.online.OfflineOnlineServices
+import com.genericdoc.app.net.NetworkGate
+import com.genericdoc.app.online.HttpOnlineServices
 import com.genericdoc.app.online.OnlineActionResult
 import com.genericdoc.app.vision.CaptureQuality
 import com.genericdoc.app.vision.CaptureResolutionHelper
@@ -97,12 +99,14 @@ class ExportAndResolutionTest {
     }
 
     @Test
-    fun `offline online-services implementation blocks network actions cleanly`() = runBlocking {
-        val service = OfflineOnlineServices()
-        assertFalse(service.isOnlineFlavorSupported)
+    fun `http online services block network actions cleanly when NetworkGate is OFFLINE`() = runBlocking {
+        NetworkGate.resetForTest()
+        NetworkGate.setMode(AppOperationMode.OFFLINE)
+        val service = HttpOnlineServices()
         assertFalse(service.isConnectionActive)
         val enhance = service.enhancePageRemote(byteArrayOf(1, 2, 3), "https://example.org/enhance")
-        assertTrue(enhance is OnlineActionResult.UnavailableInOfflineBuild)
+        assertTrue(enhance is OnlineActionResult.Failed)
+        assertFalse(service.isConnectionActive)
     }
 
     @Test

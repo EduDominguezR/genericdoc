@@ -1,17 +1,16 @@
 package com.genericdoc.app.ui.scan
 
 import android.app.Application
-import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
+import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.genericdoc.app.BuildConfig
 import com.genericdoc.app.R
 import com.genericdoc.app.data.prefs.AppOperationMode
-import com.genericdoc.app.export.DocumentExporter
+import com.genericdoc.app.online.ApkUpdateVerifier
+import com.genericdoc.app.online.ApkVerifyResult
 import com.genericdoc.app.online.UpdateCheckOutcome
 import com.genericdoc.app.online.UpdateDownloadOutcome
 import com.genericdoc.app.online.UpdatePure
@@ -20,12 +19,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileInputStream
 import kotlin.coroutines.coroutineContext
 
 internal class UpdateCoordinator(
@@ -33,40 +32,31 @@ internal class UpdateCoordinator(
     private val scope: CoroutineScope,
     private val updateService: UpdateService,
     private val isOtherOnlineActive: () -> Boolean,
-    private val uiState: MutableStateFlow<ScanUiState>
+    private val uiState: MutableStateFlow<ScanUiState>,
+    private val onRecordUpdateCheck: (Long) -> Unit = {},
+    private val clockMs: () -> Long = { System.currentTimeMillis() }
 ) {
     private var updateCheckJob: Job? = null
     private var updateDownloadJob: Job? = null
+    private var cleanupJob: Job? = null
     private var startupUpdateChecked = false
 
     fun maybeCheckUpdatesOnStartup() {
         val state = uiState.value
         if (startupUpdateChecked ||
             !state.settingsLoaded ||
-            !updateService.isSupported ||
             state.settings.appMode != AppOperationMode.ONLINE
         ) {
             return
         }
         startupUpdateChecked = true
-        if (state.settings.autoCheckUpdatesEnabled) {
-            checkForUpdates(manual = false)
-        }
+        if (!state.settings.autoCheckUpdatesEnabled) return
+        val now = clockMs()
+        if (!UpdatePure.shouldRunAutoCheck(now, state.settings.lastUpdateCheckAt)) return
+        checkForUpdates(manual = false)
     }
 
     fun checkForUpdates(manual: Boolean = true) {
-        if (!updateService.isSupported) {
-            if (manual) {
-                uiState.update {
-                    it.copy(
-                        update = it.update.copy(
-                            statusMessage = app.getString(R.string.vm_offline_blocked)
-                        )
-                    )
-                }
-            }
-            return
-        }
         if (uiState.value.settings.appMode != AppOperationMode.ONLINE) {
             if (manual) {
                 uiState.update {
@@ -97,56 +87,8 @@ internal class UpdateCoordinator(
                     supportedAbis = Build.SUPPORTED_ABIS.toList()
                 )
                 if (updateCheckJob !== currentJob) return@launch
-                when (outcome) {
-                    is UpdateCheckOutcome.UpdateAvailable -> {
-                        val incompatMsg = if (!outcome.compatibleApkAvailable) {
-                            app.getString(R.string.update_no_compatible_apk)
-                        } else {
-                            null
-                        }
-                        uiState.update {
-                            it.copy(
-                                update = it.update.copy(
-                                    statusMessage = incompatMsg,
-                                    availableUpdate = outcome,
-                                    downloadProgress = null,
-                                    downloadedBytes = 0L,
-                                    totalBytes = 0L,
-                                    downloadedApkPath = null,
-                                    downloadedDisplayLocation = null
-                                )
-                            )
-                        }
-                    }
-                    UpdateCheckOutcome.UpToDate -> {
-                        uiState.update {
-                            it.copy(
-                                update = it.update.copy(
-                                    statusMessage = if (manual) app.getString(R.string.update_up_to_date) else null,
-                                    availableUpdate = null
-                                )
-                            )
-                        }
-                    }
-                    is UpdateCheckOutcome.Failed -> {
-                        uiState.update {
-                            it.copy(
-                                update = it.update.copy(
-                                    statusMessage = if (manual) outcome.reason else null
-                                )
-                            )
-                        }
-                    }
-                    UpdateCheckOutcome.UnavailableInOfflineBuild -> {
-                        uiState.update {
-                            it.copy(
-                                update = it.update.copy(
-                                    statusMessage = if (manual) app.getString(R.string.vm_offline_blocked) else null
-                                )
-                            )
-                        }
-                    }
-                }
+                onRecordUpdateCheck(clockMs())
+                handleCheckOutcome(outcome, manual)
             } catch (_: CancellationException) {
                 if (updateCheckJob === currentJob) {
                     uiState.update {
@@ -170,11 +112,58 @@ internal class UpdateCoordinator(
         }
     }
 
+    private fun handleCheckOutcome(outcome: UpdateCheckOutcome, manual: Boolean) {
+        when (outcome) {
+            is UpdateCheckOutcome.UpdateAvailable -> {
+                val incompatMsg = if (!outcome.compatibleApkAvailable) {
+                    app.getString(R.string.update_no_compatible_apk)
+                } else {
+                    null
+                }
+                uiState.update {
+                    it.copy(
+                        update = it.update.copy(
+                            statusMessage = incompatMsg,
+                            availableUpdate = outcome,
+                            downloadProgress = null,
+                            downloadedBytes = 0L,
+                            totalBytes = 0L,
+                            downloadedApkPath = null,
+                            downloadedDisplayLocation = null,
+                            pendingInstallApkPath = null,
+                            awaitingInstallPermission = false
+                        )
+                    )
+                }
+            }
+            UpdateCheckOutcome.UpToDate -> {
+                uiState.update {
+                    it.copy(
+                        update = it.update.copy(
+                            statusMessage = if (manual) app.getString(R.string.update_up_to_date) else null,
+                            availableUpdate = null
+                        )
+                    )
+                }
+            }
+            is UpdateCheckOutcome.Failed -> {
+                uiState.update {
+                    it.copy(
+                        update = it.update.copy(
+                            statusMessage = if (manual || outcome.isRateLimited) outcome.reason else null
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     fun downloadAvailableUpdate() {
-        if (!updateService.isSupported || uiState.value.settings.appMode != AppOperationMode.ONLINE) return
+        if (uiState.value.settings.appMode != AppOperationMode.ONLINE) return
         val available = uiState.value.update.availableUpdate ?: return
         val asset = available.asset ?: return
 
+        cleanupJob?.cancel()
         updateDownloadJob?.cancel()
         updateDownloadJob = scope.launch {
             val currentJob = coroutineContext[Job]
@@ -188,65 +177,28 @@ internal class UpdateCoordinator(
                         totalBytes = asset.sizeBytes,
                         downloadedApkPath = null,
                         downloadedDisplayLocation = null,
+                        pendingInstallApkPath = null,
+                        awaitingInstallPermission = false,
                         statusMessage = app.getString(R.string.update_download_progress_indeterminate)
                     )
                 )
             }
             try {
-                val downloadDir = File(app.cacheDir, "updates").apply { mkdirs() }
+                val downloadDir = ApkUpdateVerifier.updatesDir(app.cacheDir).apply { mkdirs() }
                 val outcome = updateService.downloadUpdate(
                     asset = asset,
                     expectedSha256 = available.expectedSha256,
                     destinationDir = downloadDir
                 ) { downloaded, total ->
                     if (updateDownloadJob !== currentJob) return@downloadUpdate
-                    val fraction = if (total > 0L) {
-                        (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                    } else {
-                        null
-                    }
-                    val progressText = if (fraction != null) {
-                        app.getString(R.string.update_download_progress, (fraction * 100f).toInt())
-                    } else {
-                        app.getString(R.string.update_download_progress_indeterminate)
-                    }
-                    uiState.update { state ->
-                        state.copy(
-                            update = state.update.copy(
-                                downloadProgress = fraction,
-                                downloadedBytes = downloaded,
-                                totalBytes = total,
-                                statusMessage = progressText
-                            )
-                        )
-                    }
+                    reportDownloadProgress(downloaded, total)
                 }
                 if (updateDownloadJob !== currentJob) return@launch
                 when (outcome) {
-                    is UpdateDownloadOutcome.Success -> {
-                        val (shareableFile, displayLocation) = withContext(Dispatchers.IO) {
-                            persistVerifiedApk(outcome.file)
-                        }
-                        val successMsg = app.getString(R.string.update_download_verified_saved, displayLocation)
-                        uiState.update { state ->
-                            state.copy(
-                                update = state.update.copy(
-                                    downloadedApkPath = shareableFile.absolutePath,
-                                    downloadedDisplayLocation = displayLocation,
-                                    downloadProgress = 1f,
-                                    statusMessage = successMsg
-                                )
-                            )
-                        }
-                    }
+                    is UpdateDownloadOutcome.Success -> verifyAndInstall(outcome.file)
                     is UpdateDownloadOutcome.Failed -> {
                         uiState.update { state ->
                             state.copy(update = state.update.copy(statusMessage = outcome.reason))
-                        }
-                    }
-                    UpdateDownloadOutcome.UnavailableInOfflineBuild -> {
-                        uiState.update { state ->
-                            state.copy(update = state.update.copy(statusMessage = app.getString(R.string.vm_offline_blocked)))
                         }
                     }
                 }
@@ -269,6 +221,185 @@ internal class UpdateCoordinator(
         }
     }
 
+    private fun reportDownloadProgress(downloaded: Long, total: Long) {
+        val fraction = if (total > 0L) {
+            (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        } else {
+            null
+        }
+        val progressText = if (fraction != null) {
+            app.getString(R.string.update_download_progress, (fraction * 100f).toInt())
+        } else {
+            app.getString(R.string.update_download_progress_indeterminate)
+        }
+        uiState.update { state ->
+            state.copy(
+                update = state.update.copy(
+                    downloadProgress = fraction,
+                    downloadedBytes = downloaded,
+                    totalBytes = total,
+                    statusMessage = progressText
+                )
+            )
+        }
+    }
+
+    private suspend fun verifyAndInstall(apkFile: File) {
+        val verification = withContext(Dispatchers.IO) {
+            ApkUpdateVerifier.verifyDownloadedApk(app, apkFile)
+        }
+        if (verification != ApkVerifyResult.Valid) {
+            withContext(Dispatchers.IO) { runCatching { apkFile.delete() } }
+            val errRes = when (verification) {
+                ApkVerifyResult.SignatureMismatch -> R.string.update_error_signature_mismatch
+                ApkVerifyResult.PackageMismatch -> R.string.update_error_package_mismatch
+                ApkVerifyResult.VersionNotNewer -> R.string.update_error_version_not_newer
+                ApkVerifyResult.Unreadable, ApkVerifyResult.Valid -> R.string.update_error_invalid_apk
+            }
+            uiState.update { state ->
+                state.copy(
+                    update = state.update.copy(
+                        downloadProgress = null,
+                        downloadedApkPath = null,
+                        pendingInstallApkPath = null,
+                        awaitingInstallPermission = false,
+                        statusMessage = app.getString(errRes)
+                    )
+                )
+            }
+            return
+        }
+        uiState.update { state ->
+            state.copy(
+                update = state.update.copy(
+                    downloadProgress = 1f,
+                    downloadedApkPath = apkFile.absolutePath,
+                    pendingInstallApkPath = apkFile.absolutePath
+                )
+            )
+        }
+        installApkOrRequestPermission(apkFile)
+    }
+
+    fun installPendingUpdateApk() {
+        val path = uiState.value.update.pendingInstallApkPath ?: return
+        val file = File(path)
+        if (!file.exists()) {
+            uiState.update {
+                it.copy(
+                    update = it.update.copy(
+                        pendingInstallApkPath = null,
+                        awaitingInstallPermission = false,
+                        statusMessage = app.getString(R.string.update_error_invalid_apk)
+                    )
+                )
+            }
+            return
+        }
+        installApkOrRequestPermission(file)
+    }
+
+    fun resumePendingInstallIfAllowed() {
+        val pendingPath = uiState.value.update.pendingInstallApkPath ?: return
+        if (!uiState.value.update.awaitingInstallPermission) return
+        val file = File(pendingPath)
+        val canInstall = canRequestPackageInstalls()
+        if (UpdatePure.shouldResumePendingInstall(pendingPath, file.exists(), canInstall)) {
+            installApkOrRequestPermission(file)
+        }
+    }
+
+    fun openUnknownSourcesSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val intent = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:${app.packageName}")
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val opened = runCatching {
+            app.startActivity(intent)
+            true
+        }.getOrDefault(false)
+        if (!opened) {
+            uiState.update {
+                it.copy(update = it.update.copy(statusMessage = app.getString(R.string.update_error_settings_unavailable)))
+            }
+        }
+    }
+
+    private fun canRequestPackageInstalls(): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            app.packageManager.canRequestPackageInstalls()
+    }
+
+    private fun installApkOrRequestPermission(apkFile: File) {
+        if (!canRequestPackageInstalls()) {
+            uiState.update {
+                it.copy(
+                    update = it.update.copy(
+                        pendingInstallApkPath = apkFile.absolutePath,
+                        awaitingInstallPermission = true,
+                        statusMessage = app.getString(R.string.update_install_permission_needed)
+                    )
+                )
+            }
+            return
+        }
+
+        val uri = runCatching {
+            FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", apkFile)
+        }.getOrNull()
+        if (uri == null) {
+            uiState.update {
+                it.copy(update = it.update.copy(statusMessage = app.getString(R.string.update_error_invalid_apk)))
+            }
+            return
+        }
+
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, APK_MIME_TYPE)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val launched = runCatching {
+            app.startActivity(intent)
+            true
+        }.getOrDefault(false)
+
+        if (!launched) {
+            uiState.update {
+                it.copy(
+                    update = it.update.copy(
+                        awaitingInstallPermission = false,
+                        statusMessage = app.getString(R.string.update_error_installer_unavailable)
+                    )
+                )
+            }
+            return
+        }
+
+        uiState.update {
+            it.copy(
+                update = it.update.copy(
+                    awaitingInstallPermission = false,
+                    pendingInstallApkPath = null,
+                    downloadedApkPath = null,
+                    statusMessage = app.getString(R.string.update_installer_launched)
+                )
+            )
+        }
+        schedulePostInstallCleanup()
+    }
+
+    private fun schedulePostInstallCleanup() {
+        cleanupJob?.cancel()
+        cleanupJob = scope.launch(Dispatchers.IO) {
+            delay(POST_INSTALL_CLEANUP_DELAY_MS)
+            ApkUpdateVerifier.cleanupStaleUpdateApks(app.cacheDir)
+        }
+    }
+
     fun cancelUpdateCheck() {
         updateCheckJob?.cancel()
     }
@@ -279,6 +410,7 @@ internal class UpdateCoordinator(
 
     fun dismissUpdateDialog() {
         updateDownloadJob?.cancel()
+        val hadPending = uiState.value.update.pendingInstallApkPath != null
         uiState.update {
             it.copy(
                 update = it.update.copy(
@@ -286,28 +418,27 @@ internal class UpdateCoordinator(
                     isDownloading = false,
                     downloadProgress = null,
                     downloadedBytes = 0L,
-                    totalBytes = 0L
+                    totalBytes = 0L,
+                    downloadedApkPath = null,
+                    pendingInstallApkPath = null,
+                    awaitingInstallPermission = false
                 )
             )
         }
-    }
-
-    fun shareDownloadedUpdateApk() {
-        val path = uiState.value.update.downloadedApkPath ?: return
-        val file = File(path)
-        if (!file.exists()) return
-        val uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
-        runCatching {
-            DocumentExporter.launchShareChooser(
-                context = app,
-                uris = listOf(uri),
-                mimeType = APK_MIME_TYPE,
-                title = file.name
-            )
+        if (hadPending) {
+            scope.launch(Dispatchers.IO) {
+                ApkUpdateVerifier.cleanupStaleUpdateApks(app.cacheDir)
+            }
         }
     }
 
     fun openUpdateExternalUrl(url: String) {
+        if (!com.genericdoc.app.net.NetworkGate.isOnline()) {
+            uiState.update {
+                it.copy(update = it.update.copy(statusMessage = app.getString(R.string.vm_online_mode_required)))
+            }
+            return
+        }
         if (!UpdatePure.isAllowedHttpsUrl(url)) {
             uiState.update {
                 it.copy(update = it.update.copy(statusMessage = app.getString(R.string.update_error_host_blocked)))
@@ -333,51 +464,8 @@ internal class UpdateCoordinator(
         updateDownloadJob?.cancel()
     }
 
-    private fun persistVerifiedApk(verifiedFile: File): Pair<File, String> {
-        val shareDir = DocumentExporter.exportsCacheDir(app)
-        val shareTarget = File(shareDir, verifiedFile.name)
-        verifiedFile.copyTo(shareTarget, overwrite = true)
-        verifiedFile.delete()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val relPath = "${Environment.DIRECTORY_DOWNLOADS}/GenericDoc"
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, shareTarget.name)
-                put(MediaStore.MediaColumns.MIME_TYPE, APK_MIME_TYPE)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-            val resolver = app.contentResolver
-            val inserted = runCatching {
-                resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            }.getOrNull()
-            if (inserted != null) {
-                val wrote = runCatching {
-                    resolver.openOutputStream(inserted)?.use { out ->
-                        FileInputStream(shareTarget).use { input -> input.copyTo(out) }
-                    } ?: error("OutputStream nulo")
-                    values.clear()
-                    values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                    resolver.update(inserted, values, null, null)
-                    true
-                }.getOrDefault(false)
-                if (wrote) {
-                    return shareTarget to "$relPath/${shareTarget.name}"
-                }
-                runCatching { resolver.delete(inserted, null, null) }
-            }
-        }
-
-        val appDownloads = app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.apply { mkdirs() }
-        if (appDownloads != null) {
-            val externalFile = File(appDownloads, shareTarget.name)
-            shareTarget.copyTo(externalFile, overwrite = true)
-            return shareTarget to externalFile.absolutePath
-        }
-        return shareTarget to shareTarget.name
-    }
-
     companion object {
         private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
+        private const val POST_INSTALL_CLEANUP_DELAY_MS = 15_000L
     }
 }

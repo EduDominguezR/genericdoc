@@ -211,10 +211,6 @@
     <string name="settings_view_tutorial">Ver tutorial</string>
     <string name="settings_view_tutorial_subtitle">Guía paso a paso en pantalla y por voz</string>
     <string name="settings_connection_title">Conexión</string>
-    <string name="settings_connection_offline_badge">Offline</string>
-    <string name="settings_connection_on_badge">Activa</string>
-    <string name="settings_connection_off_badge">Apagada</string>
-    <string name="settings_connection_fdroid_info">Compilación offline activa (F-Droid): sin permiso INTERNET, sin clases de red, sin telemetría ni Google Play Services.</string>
     <string name="settings_connection_active">Conexión activa</string>
     <string name="settings_enhance_online_title">Mejorar en línea</string>
     <string name="settings_enhance_online_subtitle">Opcional, apagado por defecto.</string>
@@ -356,7 +352,6 @@
     <string name="vm_online_bad_image">La respuesta del servidor no contiene una imagen válida. Se conserva la copia local.</string>
     <string name="vm_online_cancelled">Petición cancelada. Se conserva tu página local.</string>
     <string name="vm_online_failed">No se pudo mejorar en línea. Se conserva el resultado local.</string>
-    <string name="vm_offline_blocked">Compilación offline sin permiso INTERNET. Se conserva el procesado local con OpenCV.</string>
     <string name="vm_export_need_page">Escanea al menos una página primero.</string>
     <string name="vm_export_preparing">Preparando páginas y capa OCR…</string>
     <string name="vm_export_ocr_progress">Reconociendo texto página %1$d/%2$d…</string>
@@ -401,7 +396,6 @@
 
     <!-- Visor de documentos guardados -->
     <string name="action_open">Abrir</string>
-    <string name="action_edit">Editar</string>
     <string name="viewer_page_indicator">Página %1$d de %2$d</string>
     <string name="viewer_loading">Cargando documento…</string>
     <string name="viewer_missing_file_title">Archivo no disponible</string>
@@ -439,7 +433,6 @@
     <string name="pdf_editor_downloads_saved">Copia guardada en %1$s</string>
     <string name="pdf_editor_downloads_notice">Al guardar se actualiza el PDF en la app. Usa «Guardar copia en Descargas» si quieres exportar una copia.</string>
     <string name="pdf_editor_selected_count">%1$d seleccionada(s)</string>
-    <string name="pdf_editor_select_hint">Toca las páginas para seleccionarlas</string>
     <string name="pdf_editor_add_pages">Agregar páginas</string>
     <string name="pdf_editor_add_from_pdf">Desde otro PDF</string>
     <string name="pdf_editor_add_from_images">Desde imágenes</string>
@@ -478,8 +471,6 @@
     <string name="update_available_title">Nueva versión %1$s</string>
     <string name="update_available_file">Archivo: %1$s</string>
     <string name="update_available_sha256">SHA-256: %1$s</string>
-    <string name="update_available_browser_note">Se abrirá en tu navegador externo para descargar el APK desde GitHub.</string>
-    <string name="update_download_action">Descargar</string>
     <string name="update_open_releases_action">Ver lanzamientos</string>
     <string name="update_error_rate_limit">Límite de peticiones alcanzado en GitHub (HTTP %1$d). Intenta más tarde.</string>
     <string name="update_error_http">GitHub respondió con error HTTP %1$d.</string>
@@ -488,8 +479,6 @@
     <string name="update_error_failed">No se pudieron comprobar las actualizaciones.</string>
     <string name="update_download_progress">Descargando actualización (%1$d %%)…</string>
     <string name="update_download_progress_indeterminate">Descargando actualización…</string>
-    <string name="update_download_verified_saved">APK verificado con SHA-256 y guardado en %1$s.</string>
-    <string name="update_share_apk_action">Compartir APK</string>
     <string name="update_error_missing_sha256">No se encontró la firma SHA-256 para verificar el APK.</string>
     <string name="update_error_sha256_mismatch">La verificación SHA-256 falló. Se eliminó el archivo descargado.</string>
     <string name="update_error_file_too_large">El archivo APK supera el tamaño máximo permitido.</string>
@@ -497,12 +486,27 @@
     <string name="app_mode_online">Online</string>
     <string name="app_mode_chip_offline">Modo Offline</string>
     <string name="app_mode_chip_online">Modo Online</string>
-    <string name="app_mode_chip_online_unavailable">Online (sin red)</string>
     <string name="app_mode_dialog_title">Modo de la aplicación</string>
     <string name="app_mode_offline_desc">Todo funciona 100 % local en tu dispositivo (escaneo, OCR, PDF y biblioteca sin internet).</string>
-    <string name="app_mode_online_desc">Activa las funciones opcionales con internet (actualizaciones de GitHub y mejora remota por HTTPS) en la variante online.</string>
+    <string name="app_mode_online_desc">Activa las funciones opcionales con internet (actualizaciones de GitHub y mejora remota por HTTPS en tu servidor).</string>
     <string name="settings_app_mode_label">Modo de operación</string>
-    <string name="settings_app_mode_offline_info">Modo Offline activo: cualquier conexión saliente queda desactivada y bloqueada.</string>
-    <string name="settings_app_mode_online_fdroid_note">Seleccionaste modo Online, pero esta compilación no incluye permiso INTERNET ni cliente HTTP. Instala la variante online para usar internet.</string>
+    <string name="settings_app_mode_offline_info">GenericDoc funciona sin conexión por defecto y no realiza conexiones en modo Offline. Declara el permiso de Internet solo para ofrecer, si tú lo activas, la comprobación de actualizaciones y la mejora en línea con tu propio servidor.</string>
     <string name="vm_online_mode_required">Cambia al modo Online para usar funciones con internet.</string>
+    <string name="first_launch_mode_title">¿Cómo quieres usar GenericDoc?</string>
+    <string name="first_launch_mode_body">Puedes cambiarlo en cualquier momento desde Biblioteca o Ajustes.\n\nGenericDoc funciona sin conexión por defecto y no realiza conexiones en modo Offline. Declara el permiso de Internet solo para ofrecer, si tú lo activas, la comprobación de actualizaciones y la mejora en línea con tu propio servidor.\n\n• Sin conexión: todo se procesa 100 % en tu teléfono.\n• Con conexión: activa únicamente las opciones de Internet que tú enciendas.</string>
+    <string name="first_launch_mode_offline_btn">Sin conexión (recomendado)</string>
+    <string name="first_launch_mode_online_btn">Con conexión</string>
+    <string name="update_download_install_action">Descargar e instalar</string>
+    <string name="update_install_action">Instalar actualización</string>
+    <string name="update_open_install_settings_action">Permitir instalación</string>
+    <string name="update_install_permission_needed">Para instalar la actualización descargada, permite a GenericDoc instalar apps de esta fuente. Al volver, la instalación continuará automáticamente.</string>
+    <string name="update_installer_launched">Abriendo el instalador de Android…</string>
+    <string name="update_error_signature_mismatch">Esta actualización no está firmada con la misma clave y se eliminó por seguridad.</string>
+    <string name="update_error_package_mismatch">El paquete descargado no corresponde a GenericDoc y se eliminó.</string>
+    <string name="update_error_version_not_newer">El APK descargado no es más reciente que la versión instalada y se eliminó.</string>
+    <string name="update_error_invalid_apk">No se pudo verificar el archivo APK descargado y se eliminó.</string>
+    <string name="update_error_installer_unavailable">No se encontró un instalador compatible en el dispositivo.</string>
+    <string name="update_error_settings_unavailable">No se pudo abrir los ajustes de instalación de aplicaciones.</string>
+    <string name="settings_about_title">Acerca de</string>
+    <string name="settings_version_label_format">Versión %1$s (%2$d) · Modo %3$s</string>
 </resources>

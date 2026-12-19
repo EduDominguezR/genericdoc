@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.genericdoc.app.R
@@ -40,7 +41,9 @@ data class UserSettings(
     val seenTipSave: Boolean = false,
     val genericDocStampEnabled: Boolean = true,
     val autoCaptureEnabled: Boolean = false,
-    val autoCheckUpdatesEnabled: Boolean = false
+    val autoCheckUpdatesEnabled: Boolean = false,
+    val appModeDialogShown: Boolean = false,
+    val lastUpdateCheckAt: Long = 0L
 )
 
 class SettingsRepository(private val context: Context) {
@@ -62,6 +65,8 @@ class SettingsRepository(private val context: Context) {
         val GENERICDOC_STAMP_ENABLED = booleanPreferencesKey("genericdoc_stamp_enabled")
         val AUTO_CAPTURE_ENABLED = booleanPreferencesKey("auto_capture_enabled")
         val AUTO_CHECK_UPDATES_ENABLED = booleanPreferencesKey("auto_check_updates_enabled")
+        val APP_MODE_DIALOG_SHOWN = booleanPreferencesKey("app_mode_dialog_shown")
+        val LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
     }
 
     val settingsFlow: Flow<UserSettings> = context.settingsDataStore.data.map { prefs ->
@@ -94,7 +99,9 @@ class SettingsRepository(private val context: Context) {
             seenTipSave = prefs[Keys.SEEN_TIP_SAVE] ?: false,
             genericDocStampEnabled = prefs[Keys.GENERICDOC_STAMP_ENABLED] ?: true,
             autoCaptureEnabled = prefs[Keys.AUTO_CAPTURE_ENABLED] ?: false,
-            autoCheckUpdatesEnabled = prefs[Keys.AUTO_CHECK_UPDATES_ENABLED] ?: false
+            autoCheckUpdatesEnabled = prefs[Keys.AUTO_CHECK_UPDATES_ENABLED] ?: false,
+            appModeDialogShown = prefs[Keys.APP_MODE_DIALOG_SHOWN] ?: false,
+            lastUpdateCheckAt = prefs[Keys.LAST_UPDATE_CHECK_AT] ?: 0L
         )
     }
 
@@ -162,5 +169,13 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setAutoCheckUpdatesEnabled(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.AUTO_CHECK_UPDATES_ENABLED] = enabled }
+    }
+
+    suspend fun setAppModeDialogShown(shown: Boolean) {
+        context.settingsDataStore.edit { it[Keys.APP_MODE_DIALOG_SHOWN] = shown }
+    }
+
+    suspend fun setLastUpdateCheckAt(timestampMs: Long) {
+        context.settingsDataStore.edit { it[Keys.LAST_UPDATE_CHECK_AT] = timestampMs }
     }
 }

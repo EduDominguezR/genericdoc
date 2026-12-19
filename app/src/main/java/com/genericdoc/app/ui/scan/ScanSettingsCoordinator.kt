@@ -4,6 +4,7 @@ import com.genericdoc.app.data.prefs.AppOperationMode
 import com.genericdoc.app.data.prefs.SettingsRepository
 import com.genericdoc.app.export.ExportFormat
 import com.genericdoc.app.export.PdfPageSize
+import com.genericdoc.app.net.NetworkGate
 import com.genericdoc.app.ui.theme.ThemeMode
 import com.genericdoc.app.vision.CaptureQuality
 import com.genericdoc.app.vision.CaptureResolutionHelper
@@ -22,6 +23,7 @@ internal class ScanSettingsCoordinator(
     fun observeSettings() {
         scope.launch {
             settingsRepository.settingsFlow.collect { prefs ->
+                NetworkGate.setMode(prefs.appMode)
                 uiState.update { state ->
                     state.copy(
                         settingsLoaded = true,
@@ -65,7 +67,16 @@ internal class ScanSettingsCoordinator(
     }
 
     fun setAppMode(mode: AppOperationMode) {
+        NetworkGate.setMode(mode)
         scope.launch { settingsRepository.setAppMode(mode) }
+    }
+
+    fun setAppModeDialogShown(shown: Boolean) {
+        scope.launch { settingsRepository.setAppModeDialogShown(shown) }
+    }
+
+    fun setLastUpdateCheckAt(timestampMs: Long) {
+        scope.launch { settingsRepository.setLastUpdateCheckAt(timestampMs) }
     }
 
     fun setOnlineEnabled(enabled: Boolean) {

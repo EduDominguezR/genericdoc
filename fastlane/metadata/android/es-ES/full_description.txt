@@ -1,7 +1,7 @@
-GenericDoc es un escáner de documentos gratuito, de código abierto (GPL-3.0) y 100% sin conexión.
+GenericDoc es un escáner de documentos gratuito, de código abierto (GPL-3.0) y diseñado para funcionar sin conexión por defecto.
 
 Características principales:
-- Sin permiso INTERNET, sin cuentas, sin nube y sin anuncios.
+- GenericDoc funciona sin conexión por defecto y no realiza conexiones en modo Offline. Declara el permiso de Internet solo para ofrecer, si tú lo activas, la comprobación de actualizaciones y la mejora en línea con tu propio servidor. Sin cuentas, sin nube y sin anuncios. Nota: revisa las políticas de tiendas de aplicaciones de terceros sobre auto-actualizadores antes de publicar allí.
 - Tutorial paso a paso claro para cualquier persona, con práctica guiada con un documento de ejemplo.
 - Detección automática de bordes y corrección de perspectiva con OpenCV optimizada en memoria.
 - Avisos de calidad en tiempo real (poca luz, sombras, desenfoque) sin bloquear la captura.

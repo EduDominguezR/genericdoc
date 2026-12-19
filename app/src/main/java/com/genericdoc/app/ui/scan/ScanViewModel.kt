@@ -60,7 +60,6 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(
         ScanUiState(
-            onlineFlavorSupported = onlineServices.isOnlineFlavorSupported,
             isConnectionActive = onlineServices.isConnectionActive
         )
     )
@@ -147,7 +146,8 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
         scope = viewModelScope,
         updateService = updateService,
         isOtherOnlineActive = { onlineServices.isConnectionActive },
-        uiState = _uiState
+        uiState = _uiState,
+        onRecordUpdateCheck = { ts -> settingsCoordinator.setLastUpdateCheckAt(ts) }
     )
 
     init {
@@ -205,6 +205,11 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
     fun setDefaultIncludeOcr(enabled: Boolean) = settingsCoordinator.setDefaultIncludeOcr(enabled)
     fun setCaptureQuality(quality: CaptureQuality) = settingsCoordinator.setCaptureQuality(quality)
     fun setPdfCompression(compression: PdfCompression) = settingsCoordinator.setPdfCompression(compression)
+    fun chooseInitialAppMode(mode: AppOperationMode) {
+        settingsCoordinator.setAppModeDialogShown(true)
+        setAppMode(mode)
+    }
+
     fun setAppMode(mode: AppOperationMode) {
         settingsCoordinator.setAppMode(mode)
         if (mode == AppOperationMode.OFFLINE) {
@@ -239,7 +244,9 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
     fun downloadAvailableUpdate() = updateCoordinator.downloadAvailableUpdate()
     fun cancelUpdateCheck() = updateCoordinator.cancelUpdateCheck()
     fun cancelUpdateDownload() = updateCoordinator.cancelUpdateDownload()
-    fun shareDownloadedUpdateApk() = updateCoordinator.shareDownloadedUpdateApk()
+    fun installPendingUpdateApk() = updateCoordinator.installPendingUpdateApk()
+    fun openUnknownSourcesSettings() = updateCoordinator.openUnknownSourcesSettings()
+    fun onAppResumedForUpdateInstall() = updateCoordinator.resumePendingInstallIfAllowed()
     fun dismissUpdateDialog() = updateCoordinator.dismissUpdateDialog()
     fun openUpdateExternalUrl(url: String) = updateCoordinator.openUpdateExternalUrl(url)
 

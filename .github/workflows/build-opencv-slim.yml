@@ -148,7 +148,7 @@ jobs:
           cat "$ART_DIR/SHA256SUMS.txt"
 
       - name: Upload OpenCV slim artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: opencv-slim-${{ env.OPENCV_VERSION }}
           path: |

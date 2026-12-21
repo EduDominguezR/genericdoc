@@ -51,25 +51,100 @@ internal object VisionOpenCvOps {
         kernel: Mat,
         hierarchy: Mat
     ): DocumentQuad? {
-        val contours = ArrayList<MatOfPoint>()
+        Imgproc.GaussianBlur(gray, blurred, Size(5.0, 5.0), 0.0)
+        Imgproc.Canny(
+            blurred,
+            edges,
+            VisionThresholds.CANNY_THRESHOLD_LOW,
+            VisionThresholds.CANNY_THRESHOLD_HIGH
+        )
+        Imgproc.dilate(edges, dilated, kernel)
+        return findBestQuadContour(dilated, gray.cols(), gray.rows(), hierarchy)
+    }
+
+    /**
+     * Segunda estrategia: umbral adaptativo + cierre morfológico para documentos
+     * con bajo contraste o sombras sobre el borde.
+     */
+    fun detectQuadAdaptiveThreshold(gray: Mat): DocumentQuad? {
+        val blurred = Mat()
+        val thresh = Mat()
+        val closed = Mat()
+        val hierarchy = Mat()
+        val kernel = Imgproc.getStructuringElement(
+            Imgproc.MORPH_RECT,
+            Size(VisionThresholds.FALLBACK_MORPH_CLOSE_SIZE, VisionThresholds.FALLBACK_MORPH_CLOSE_SIZE)
+        )
+        try {
+            Imgproc.GaussianBlur(gray, blurred, Size(5.0, 5.0), 0.0)
+            Imgproc.adaptiveThreshold(
+                blurred,
+                thresh,
+                255.0,
+                Imgproc.ADAPTIVE_THRESH_GAUSSIAN_C,
+                Imgproc.THRESH_BINARY_INV,
+                VisionThresholds.FALLBACK_ADAPTIVE_BLOCK_SIZE,
+                VisionThresholds.FALLBACK_ADAPTIVE_C
+            )
+            Imgproc.morphologyEx(thresh, closed, Imgproc.MORPH_CLOSE, kernel)
+            return findBestQuadContour(closed, gray.cols(), gray.rows(), hierarchy)
+        } finally {
+            blurred.release()
+            thresh.release()
+            closed.release()
+            hierarchy.release()
+            kernel.release()
+        }
+    }
+
+    /**
+     * Tercera estrategia: Canny más sensible + cierre morfológico grande.
+     */
+    fun detectQuadCannyMorphClose(gray: Mat): DocumentQuad? {
+        val blurred = Mat()
+        val edges = Mat()
+        val closed = Mat()
+        val hierarchy = Mat()
+        val kernel = Imgproc.getStructuringElement(
+            Imgproc.MORPH_RECT,
+            Size(VisionThresholds.FALLBACK_MORPH_CLOSE_SIZE, VisionThresholds.FALLBACK_MORPH_CLOSE_SIZE)
+        )
         try {
             Imgproc.GaussianBlur(gray, blurred, Size(5.0, 5.0), 0.0)
             Imgproc.Canny(
                 blurred,
                 edges,
-                VisionThresholds.CANNY_THRESHOLD_LOW,
-                VisionThresholds.CANNY_THRESHOLD_HIGH
+                VisionThresholds.FALLBACK_CANNY_LOW,
+                VisionThresholds.FALLBACK_CANNY_HIGH
             )
-            Imgproc.dilate(edges, dilated, kernel)
+            Imgproc.morphologyEx(edges, closed, Imgproc.MORPH_CLOSE, kernel)
+            return findBestQuadContour(closed, gray.cols(), gray.rows(), hierarchy)
+        } finally {
+            blurred.release()
+            edges.release()
+            closed.release()
+            hierarchy.release()
+            kernel.release()
+        }
+    }
+
+    private fun findBestQuadContour(
+        binary: Mat,
+        width: Int,
+        height: Int,
+        hierarchy: Mat
+    ): DocumentQuad? {
+        val contours = ArrayList<MatOfPoint>()
+        try {
             Imgproc.findContours(
-                dilated,
+                binary,
                 contours,
                 hierarchy,
                 Imgproc.RETR_EXTERNAL,
                 Imgproc.CHAIN_APPROX_SIMPLE
             )
 
-            val imageArea = (gray.cols() * gray.rows()).toDouble()
+            val imageArea = (width * height).toDouble()
             val minArea = imageArea * VisionThresholds.MIN_DOCUMENT_AREA_RATIO
             var bestArea = 0.0
             var bestQuad: Array<Point>? = null
@@ -105,7 +180,7 @@ internal object VisionOpenCvOps {
             }
 
             val quadPts = bestQuad ?: return null
-            return orderAndNormalizeQuad(quadPts, gray.cols().toFloat(), gray.rows().toFloat())
+            return orderAndNormalizeQuad(quadPts, width.toFloat(), height.toFloat())
         } finally {
             contours.forEach { it.release() }
         }
@@ -196,8 +271,11 @@ internal object VisionOpenCvOps {
                     val h = min(cellH, roi.rows() - y)
                     if (w <= 0 || h <= 0) continue
                     val cell = Mat(roi, Rect(x, y, w, h))
-                    val mean = Core.mean(cell).`val`[0]
-                    cell.release()
+                    val mean = try {
+                        Core.mean(cell).`val`[0]
+                    } finally {
+                        cell.release()
+                    }
                     minCell = min(minCell, mean)
                     maxCell = max(maxCell, mean)
                 }

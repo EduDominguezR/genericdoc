@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DoneAll
@@ -83,8 +84,10 @@ import com.genericdoc.app.ui.components.CenteredRow
 import com.genericdoc.app.ui.components.GenericDocTopBar
 import com.genericdoc.app.ui.components.PageChipsRow
 import com.genericdoc.app.ui.components.PrimaryGradientButton
+import com.genericdoc.app.ui.components.QualityWarningBanner
 import com.genericdoc.app.ui.components.SectionBadgeHeader
 import com.genericdoc.app.vision.FilterPreset
+import com.genericdoc.app.vision.QualityWarning
 import com.genericdoc.app.vision.ScanEnhancer
 import kotlin.math.roundToInt
 
@@ -124,8 +127,11 @@ fun PreviewScreen(
         page?.id,
         page?.warpedPath,
         page?.rotationDegrees,
+        page?.flipHorizontal,
+        page?.deskewAngleDegrees,
         page?.brightnessOffset,
-        page?.contrastScale
+        page?.contrastScale,
+        page?.sharpness
     ) {
         val currentPage = page ?: run {
             filterThumbnails = emptyMap()
@@ -212,6 +218,19 @@ fun PreviewScreen(
                     onRotate = onRotateActivePage,
                     onAdjust = onAdjustActivePage,
                     onRequestDelete = { showDeletePageConfirm = true }
+                )
+            }
+
+            if (page?.isCutOff == true) {
+                QualityWarningBanner(
+                    warning = QualityWarning.CUT_OFF,
+                    actionLabel = stringResource(R.string.action_retake),
+                    actionIcon = Icons.Rounded.CameraAlt,
+                    onAction = onScanAnother,
+                    modifier = Modifier
+                        .widthIn(max = 600.dp)
+                        .padding(horizontal = 20.dp, vertical = 4.dp)
+                        .testTag("preview_cut_off_banner")
                 )
             }
 

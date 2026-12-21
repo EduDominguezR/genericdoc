@@ -37,7 +37,17 @@ enum class FilterPreset(@StringRes val labelRes: Int) {
     ORIGINAL(R.string.filter_original),
     ENHANCED(R.string.filter_enhanced),
     GRAYSCALE(R.string.filter_grayscale),
-    BLACK_AND_WHITE(R.string.filter_bw)
+    BLACK_AND_WHITE(R.string.filter_bw),
+    ENHANCED_PLUS(R.string.filter_enhanced_plus),
+    SHADOW_FREE(R.string.filter_shadow_free),
+    RECEIPT(R.string.filter_receipt),
+    PENCIL_WHITEBOARD(R.string.filter_pencil_whiteboard),
+    VIVID_COLOR(R.string.filter_vivid_color);
+
+    companion object {
+        fun fromName(raw: String?): FilterPreset =
+            if (raw.isNullOrBlank()) ORIGINAL else entries.firstOrNull { it.name == raw } ?: ORIGINAL
+    }
 }
 
 enum class QualityWarning {
@@ -45,7 +55,8 @@ enum class QualityWarning {
     NO_DOCUMENT,
     LOW_LIGHT,
     BLURRY,
-    SHADOW
+    SHADOW,
+    CUT_OFF
 }
 
 data class FrameAnalysisResult(

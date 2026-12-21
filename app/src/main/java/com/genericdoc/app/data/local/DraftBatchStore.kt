@@ -18,7 +18,11 @@ data class DraftPageSnapshot(
     val filterPreset: FilterPreset,
     val signatureStrokes: List<SignatureStroke>,
     val watermarkText: String,
-    val filterIntensity: Int = 100
+    val filterIntensity: Int = 100,
+    val flipHorizontal: Boolean = false,
+    val sharpness: Float = 0f,
+    val deskewAngleDegrees: Double = 0.0,
+    val isCutOff: Boolean = false
 )
 
 data class DraftBatchSnapshot(
@@ -66,7 +70,11 @@ class DraftBatchStore(
             sb.append(p.filterPreset.name).append('\t')
             sb.append(encodeStrokes(p.signatureStrokes)).append('\t')
             sb.append(encodeString(p.watermarkText)).append('\t')
-            sb.append(p.filterIntensity.coerceIn(0, 100)).append('\n')
+            sb.append(p.filterIntensity.coerceIn(0, 100)).append('\t')
+            sb.append(if (p.flipHorizontal) "1" else "0").append('\t')
+            sb.append(p.sharpness.coerceIn(0f, 1f)).append('\t')
+            sb.append(p.deskewAngleDegrees).append('\t')
+            sb.append(if (p.isCutOff) "1" else "0").append('\n')
         }
 
         val tmp = File(draftsDir, "draft_batch.tmp")
@@ -104,10 +112,14 @@ class DraftBatchStore(
                     rotationDegrees = cols[5].toIntOrNull() ?: 0,
                     brightnessOffset = cols[6].toFloatOrNull() ?: 0f,
                     contrastScale = cols[7].toFloatOrNull() ?: 1f,
-                    filterPreset = FilterPreset.entries.firstOrNull { it.name == cols[8] } ?: FilterPreset.ENHANCED,
+                    filterPreset = FilterPreset.fromName(cols[8]),
                     signatureStrokes = decodeStrokes(cols[9]),
                     watermarkText = decodeString(cols[10]),
-                    filterIntensity = cols.getOrNull(11)?.toIntOrNull()?.coerceIn(0, 100) ?: 100
+                    filterIntensity = cols.getOrNull(11)?.toIntOrNull()?.coerceIn(0, 100) ?: 100,
+                    flipHorizontal = cols.getOrNull(12) == "1",
+                    sharpness = cols.getOrNull(13)?.toFloatOrNull()?.coerceIn(0f, 1f) ?: 0f,
+                    deskewAngleDegrees = cols.getOrNull(14)?.toDoubleOrNull() ?: 0.0,
+                    isCutOff = cols.getOrNull(15) == "1"
                 )
             }
 

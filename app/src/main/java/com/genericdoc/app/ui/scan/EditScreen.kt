@@ -15,8 +15,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -33,11 +39,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -63,6 +76,7 @@ internal enum class EditToolPanel {
     NONE,
     BRIGHTNESS,
     CONTRAST,
+    SHARPNESS,
     SIGNATURE,
     WATERMARK
 }
@@ -73,9 +87,14 @@ fun EditScreen(
     onSelectPage: (Int) -> Unit,
     onDragCorner: (Int, NormalizedPoint) -> Unit,
     onAutoCrop: () -> Unit,
+    onAutoAdjust: () -> Unit = {},
+    onRestoreOriginal: () -> Unit = {},
     onRotate: () -> Unit,
+    onRotateLeft: () -> Unit = {},
+    onFlipHorizontal: () -> Unit = {},
     onBrightnessChange: (Float) -> Unit,
     onContrastChange: (Float) -> Unit,
+    onSharpnessChange: (Float) -> Unit = {},
     onApplySignature: (List<SignatureStroke>) -> Unit,
     onApplyWatermark: (String) -> Unit,
     onEnsureOriginalDisplay: () -> Unit,
@@ -122,6 +141,7 @@ fun EditScreen(
                 }
                 return@Column
             }
+            EditTransformBadgesRow(page = page)
             EditQuadCanvasStage(page = page, onDragCorner = onDragCorner, modifier = Modifier.weight(1f))
             EditBottomToolsSheet(
                 page = page,
@@ -133,13 +153,46 @@ fun EditScreen(
                 onSelectPanel = { activePanel = it },
                 onWatermarkDraftChange = { watermarkDraft = it },
                 onAutoCrop = onAutoCrop,
+                onAutoAdjust = onAutoAdjust,
+                onRestoreOriginal = onRestoreOriginal,
                 onRotate = onRotate,
+                onRotateLeft = onRotateLeft,
+                onFlipHorizontal = onFlipHorizontal,
                 onBrightnessChange = onBrightnessChange,
                 onContrastChange = onContrastChange,
+                onSharpnessChange = onSharpnessChange,
                 onApplySignature = onApplySignature,
                 onApplyWatermark = onApplyWatermark,
                 onDone = onDone,
                 onDismissError = onDismissError
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EditTransformBadgesRow(page: ScannedPage) {
+    if (page.rotationDegrees == 0 && !page.flipHorizontal) return
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 600.dp)
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (page.rotationDegrees != 0) {
+            AssistChip(
+                onClick = {},
+                enabled = false,
+                label = { Text(stringResource(R.string.edit_rotated_badge, page.rotationDegrees)) }
+            )
+        }
+        if (page.flipHorizontal) {
+            AssistChip(
+                onClick = {},
+                enabled = false,
+                label = { Text(stringResource(R.string.edit_flipped_badge)) }
             )
         }
     }
@@ -172,10 +225,37 @@ private fun EditQuadCanvasStage(
         val drawH = bmpH * scale
         val leftPad = (boxW - drawW) / 2f
         val topPad = (boxH - drawH) / 2f
+        val imageBitmap = remember(displayBmp) { displayBmp?.asImageBitmap() }
+        val colorFilter = remember(page.brightnessOffset, page.contrastScale) {
+            if (page.brightnessOffset == 0f && page.contrastScale == 1f) {
+                null
+            } else {
+                val c = page.contrastScale.coerceIn(0.6f, 2.0f)
+                val b = (page.brightnessOffset * 100f).coerceIn(-80f, 80f)
+                ColorFilter.colorMatrix(
+                    ColorMatrix(
+                        floatArrayOf(
+                            c, 0f, 0f, 0f, b,
+                            0f, c, 0f, 0f, b,
+                            0f, 0f, c, 0f, b,
+                            0f, 0f, 0f, 1f, 0f
+                        )
+                    )
+                )
+            }
+        }
         var activeCorner by remember { mutableIntStateOf(-1) }
+        val loupeRadiusPx = with(LocalDensity.current) { 54.dp.toPx() }
+        val loupeOffsetPx = with(LocalDensity.current) { 88.dp.toPx() }
 
-        if (displayBmp != null && !displayBmp.isRecycled) {
-            Image(bitmap = displayBmp.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        if (imageBitmap != null && displayBmp != null && !displayBmp.isRecycled) {
+            Image(
+                bitmap = imageBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                colorFilter = colorFilter,
+                modifier = Modifier.fillMaxSize()
+            )
         }
         Canvas(
             modifier = Modifier
@@ -188,15 +268,28 @@ private fun EditQuadCanvasStage(
                         onDrag = { change, _ ->
                             change.consume()
                             if (activeCorner in 0..3 && drawW > 0f && drawH > 0f) {
-                                val nx = ((change.position.x - leftPad) / drawW).coerceIn(0.02f, 0.98f)
-                                val ny = ((change.position.y - topPad) / drawH).coerceIn(0.02f, 0.98f)
+                                val nx = ((change.position.x - leftPad) / drawW).coerceIn(0f, 1f)
+                                val ny = ((change.position.y - topPad) / drawH).coerceIn(0f, 1f)
                                 onDragCorner(activeCorner, NormalizedPoint(nx, ny))
                             }
                         }
                     )
                 }
         ) {
-            drawQuadOverlay(page.quad, leftPad, topPad, drawW, drawH)
+            drawQuadOverlay(page.quad, activeCorner, leftPad, topPad, drawW, drawH)
+            if (activeCorner in 0..3 && imageBitmap != null && displayBmp != null && !displayBmp.isRecycled) {
+                val pt = page.quad.asList()[activeCorner]
+                drawCornerMagnifier(
+                    imageBitmap = imageBitmap,
+                    normPoint = pt,
+                    leftPad = leftPad,
+                    topPad = topPad,
+                    drawW = drawW,
+                    drawH = drawH,
+                    loupeRadius = loupeRadiusPx,
+                    verticalOffset = loupeOffsetPx
+                )
+            }
         }
     }
 }
@@ -214,7 +307,7 @@ private fun findNearestCornerIndex(
     var bestDist = Float.MAX_VALUE
     corners.forEachIndexed { idx, c ->
         val d = hypot(offset.x - c.x, offset.y - c.y)
-        if (d < bestDist && d <= 120f) {
+        if (d < bestDist && d <= 144f) {
             bestDist = d
             nearest = idx
         }
@@ -224,6 +317,7 @@ private fun findNearestCornerIndex(
 
 private fun DrawScope.drawQuadOverlay(
     quad: DocumentQuad,
+    activeCorner: Int,
     leftPad: Float,
     topPad: Float,
     drawW: Float,
@@ -239,10 +333,62 @@ private fun DrawScope.drawQuadOverlay(
     }
     drawPath(path = path, color = CyanAccent.copy(alpha = 0.16f))
     drawPath(path = path, color = CyanAccent, style = Stroke(width = 5f))
-    corners.forEach { corner ->
-        drawCircle(color = Color.White, radius = 20f, center = corner)
-        drawCircle(color = IndigoPrimary, radius = 14f, center = corner)
+    corners.forEachIndexed { idx, corner ->
+        if (idx == activeCorner) {
+            drawCircle(color = CyanAccent.copy(alpha = 0.35f), radius = 32f, center = corner)
+        }
+        drawCircle(color = Color.White, radius = 22f, center = corner)
+        drawCircle(color = IndigoPrimary, radius = 15f, center = corner)
     }
+}
+
+private fun DrawScope.drawCornerMagnifier(
+    imageBitmap: ImageBitmap,
+    normPoint: NormalizedPoint,
+    leftPad: Float,
+    topPad: Float,
+    drawW: Float,
+    drawH: Float,
+    loupeRadius: Float,
+    verticalOffset: Float
+) {
+    val cornerScreen = Offset(leftPad + normPoint.x * drawW, topPad + normPoint.y * drawH)
+    val preferredY = if (cornerScreen.y - verticalOffset - loupeRadius > 8f) {
+        cornerScreen.y - verticalOffset
+    } else {
+        cornerScreen.y + verticalOffset
+    }
+    val cx = cornerScreen.x.coerceIn(loupeRadius + 10f, size.width - loupeRadius - 10f)
+    val cy = preferredY.coerceIn(loupeRadius + 10f, size.height - loupeRadius - 10f)
+    val center = Offset(cx, cy)
+
+    val zoom = 2.4f
+    val srcHalfW = ((imageBitmap.width / zoom) * (loupeRadius / drawW.coerceAtLeast(1f))).toInt().coerceAtLeast(24)
+    val srcHalfH = ((imageBitmap.height / zoom) * (loupeRadius / drawH.coerceAtLeast(1f))).toInt().coerceAtLeast(24)
+    val srcCenterX = (normPoint.x * imageBitmap.width).toInt()
+    val srcCenterY = (normPoint.y * imageBitmap.height).toInt()
+    val srcLeft = (srcCenterX - srcHalfW).coerceIn(0, (imageBitmap.width - 1).coerceAtLeast(0))
+    val srcTop = (srcCenterY - srcHalfH).coerceIn(0, (imageBitmap.height - 1).coerceAtLeast(0))
+    val srcW = (srcHalfW * 2).coerceAtMost((imageBitmap.width - srcLeft).coerceAtLeast(1))
+    val srcH = (srcHalfH * 2).coerceAtMost((imageBitmap.height - srcTop).coerceAtLeast(1))
+
+    val clipCircle = Path().apply {
+        addOval(Rect(center.x - loupeRadius, center.y - loupeRadius, center.x + loupeRadius, center.y + loupeRadius))
+    }
+    drawCircle(color = Color.Black.copy(alpha = 0.65f), radius = loupeRadius + 6f, center = center)
+    clipPath(clipCircle) {
+        drawRect(color = Color.Black, topLeft = Offset(center.x - loupeRadius, center.y - loupeRadius), size = androidx.compose.ui.geometry.Size(loupeRadius * 2f, loupeRadius * 2f))
+        drawImage(
+            image = imageBitmap,
+            srcOffset = IntOffset(srcLeft, srcTop),
+            srcSize = IntSize(srcW, srcH),
+            dstOffset = IntOffset((center.x - loupeRadius).toInt(), (center.y - loupeRadius).toInt()),
+            dstSize = IntSize((loupeRadius * 2f).toInt(), (loupeRadius * 2f).toInt())
+        )
+        drawLine(color = CyanAccent, start = Offset(center.x - 18f, center.y), end = Offset(center.x + 18f, center.y), strokeWidth = 3f)
+        drawLine(color = CyanAccent, start = Offset(center.x, center.y - 18f), end = Offset(center.x, center.y + 18f), strokeWidth = 3f)
+    }
+    drawCircle(color = Color.White, radius = loupeRadius, center = center, style = Stroke(width = 4f))
 }
 
 @Composable
@@ -256,9 +402,14 @@ private fun EditBottomToolsSheet(
     onSelectPanel: (EditToolPanel) -> Unit,
     onWatermarkDraftChange: (String) -> Unit,
     onAutoCrop: () -> Unit,
+    onAutoAdjust: () -> Unit,
+    onRestoreOriginal: () -> Unit,
     onRotate: () -> Unit,
+    onRotateLeft: () -> Unit,
+    onFlipHorizontal: () -> Unit,
     onBrightnessChange: (Float) -> Unit,
     onContrastChange: (Float) -> Unit,
+    onSharpnessChange: (Float) -> Unit,
     onApplySignature: (List<SignatureStroke>) -> Unit,
     onApplyWatermark: (String) -> Unit,
     onDone: () -> Unit,
@@ -270,25 +421,38 @@ private fun EditBottomToolsSheet(
         color = MaterialTheme.colorScheme.surface
     ) {
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            EditExpandableToolPanels(
-                page = page,
-                activePanel = activePanel,
-                watermarkDraft = watermarkDraft,
-                signatureStrokesDraft = signatureStrokesDraft,
-                onWatermarkDraftChange = onWatermarkDraftChange,
-                onBrightnessChange = onBrightnessChange,
-                onContrastChange = onContrastChange,
-                onApplySignature = onApplySignature,
-                onApplyWatermark = onApplyWatermark,
-                onClosePanel = { onSelectPanel(EditToolPanel.NONE) }
-            )
-            EditToolChipsRow(
-                page = page,
-                activePanel = activePanel,
-                onAutoCrop = onAutoCrop,
-                onRotate = onRotate,
-                onTogglePanel = { target -> onSelectPanel(if (activePanel == target) EditToolPanel.NONE else target) }
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 260.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                EditExpandableToolPanels(
+                    page = page,
+                    activePanel = activePanel,
+                    watermarkDraft = watermarkDraft,
+                    signatureStrokesDraft = signatureStrokesDraft,
+                    onWatermarkDraftChange = onWatermarkDraftChange,
+                    onBrightnessChange = onBrightnessChange,
+                    onContrastChange = onContrastChange,
+                    onSharpnessChange = onSharpnessChange,
+                    onApplySignature = onApplySignature,
+                    onApplyWatermark = onApplyWatermark,
+                    onClosePanel = { onSelectPanel(EditToolPanel.NONE) }
+                )
+                EditToolChipsRow(
+                    page = page,
+                    activePanel = activePanel,
+                    onAutoCrop = onAutoCrop,
+                    onAutoAdjust = onAutoAdjust,
+                    onRestoreOriginal = onRestoreOriginal,
+                    onRotate = onRotate,
+                    onRotateLeft = onRotateLeft,
+                    onFlipHorizontal = onFlipHorizontal,
+                    onTogglePanel = { target -> onSelectPanel(if (activePanel == target) EditToolPanel.NONE else target) }
+                )
+            }
             uiErrorMessage?.let { errorMsg ->
                 EditErrorBannerCard(errorMessage = errorMsg, isProcessingPage = isProcessingPage, onDismiss = onDismissError, onRetry = onDone)
             }

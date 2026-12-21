@@ -8,6 +8,7 @@ import android.util.Log
 import com.genericdoc.app.R
 import com.genericdoc.app.data.local.DraftBatchStore
 import com.genericdoc.app.data.prefs.SettingsRepository
+import com.genericdoc.app.vision.AutoAdjust
 import com.genericdoc.app.vision.BitmapLifecycle
 import com.genericdoc.app.vision.DocumentQuad
 import com.genericdoc.app.vision.VisionEngine
@@ -170,13 +171,32 @@ internal class CaptureCoordinator(
         } else {
             DocumentQuad.defaultInset()
         }
+        val settings = uiState.value.settings
+        if (settings.autoAdjustEnabled) {
+            val result = AutoAdjust.analyze(
+                bitmap = displayBmp,
+                defaultPreset = settings.defaultFilterPreset
+            )
+            return ScannedPage(
+                id = id,
+                originalPath = origFile.absolutePath,
+                displayBitmap = displayBmp,
+                displayIsFiltered = false,
+                quad = result.quad,
+                rotationDegrees = result.autoRotationDegrees,
+                deskewAngleDegrees = result.deskewAngleDegrees,
+                isCutOff = result.isCutOff,
+                filterPreset = result.recommendedFilter
+            )
+        }
         val detected = VisionEngine.detectDocumentQuad(displayBmp) ?: fallbackQuad
         return ScannedPage(
             id = id,
             originalPath = origFile.absolutePath,
             displayBitmap = displayBmp,
             displayIsFiltered = false,
-            quad = detected
+            quad = detected,
+            filterPreset = settings.defaultFilterPreset
         )
     }
 

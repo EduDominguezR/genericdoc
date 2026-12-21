@@ -43,15 +43,18 @@ import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,6 +87,7 @@ import com.genericdoc.app.ui.components.SurfaceCard
 import com.genericdoc.app.ui.scan.ScanUiState
 import com.genericdoc.app.ui.theme.ThemeMode
 import com.genericdoc.app.vision.CaptureQuality
+import com.genericdoc.app.vision.FilterPreset
 import com.genericdoc.app.vision.PdfCompression
 
 @Composable
@@ -92,6 +96,8 @@ fun SettingsScreen(
     onSelectTheme: (ThemeMode) -> Unit,
     onSelectCaptureQuality: (CaptureQuality) -> Unit,
     onToggleAutoCapture: (Boolean) -> Unit,
+    onToggleAutoAdjust: (Boolean) -> Unit = {},
+    onSelectDefaultFilter: (FilterPreset) -> Unit = {},
     onSelectPdfCompression: (PdfCompression) -> Unit,
     onSelectDefaultPageSize: (PdfPageSize) -> Unit,
     onSelectDefaultFormat: (ExportFormat) -> Unit,
@@ -128,8 +134,12 @@ fun SettingsScreen(
                 captureQuality = state.settings.captureQuality,
                 lastActualResolution = state.settings.lastActualResolution,
                 autoCaptureEnabled = state.settings.autoCaptureEnabled,
+                autoAdjustEnabled = state.settings.autoAdjustEnabled,
+                defaultFilterPreset = state.settings.defaultFilterPreset,
                 onSelectCaptureQuality = onSelectCaptureQuality,
-                onToggleAutoCapture = onToggleAutoCapture
+                onToggleAutoCapture = onToggleAutoCapture,
+                onToggleAutoAdjust = onToggleAutoAdjust,
+                onSelectDefaultFilter = onSelectDefaultFilter
             )
 
             SettingsSectionHeader(title = stringResource(R.string.settings_section_saving))
@@ -182,13 +192,18 @@ private fun ThemeSettingsCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CaptureSettingsCard(
     captureQuality: CaptureQuality,
     lastActualResolution: String,
     autoCaptureEnabled: Boolean,
+    autoAdjustEnabled: Boolean,
+    defaultFilterPreset: FilterPreset,
     onSelectCaptureQuality: (CaptureQuality) -> Unit,
-    onToggleAutoCapture: (Boolean) -> Unit
+    onToggleAutoCapture: (Boolean) -> Unit,
+    onToggleAutoAdjust: (Boolean) -> Unit,
+    onSelectDefaultFilter: (FilterPreset) -> Unit
 ) {
     val qualityLabels = CaptureQuality.entries.associateWith { stringResource(it.labelRes) }
     SettingsCardContainer {
@@ -221,6 +236,41 @@ private fun CaptureSettingsCard(
                 onCheckedChange = onToggleAutoCapture,
                 modifier = Modifier.testTag("settings_auto_capture_switch")
             )
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+        CenteredRow(modifier = Modifier.fillMaxWidth(), spacing = 12.dp) {
+            GradientIconBadge(icon = Icons.Rounded.AutoFixHigh)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.settings_auto_adjust), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(stringResource(R.string.settings_auto_adjust_desc), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(
+                checked = autoAdjustEnabled,
+                onCheckedChange = onToggleAutoAdjust,
+                modifier = Modifier.testTag("settings_auto_adjust_switch")
+            )
+        }
+        Text(
+            text = stringResource(R.string.settings_default_filter),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            FilterPreset.entries.forEach { preset ->
+                val isSelected = preset == defaultFilterPreset
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { onSelectDefaultFilter(preset) },
+                    label = { Text(stringResource(preset.labelRes)) },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("settings_default_filter_${preset.name.lowercase()}")
+                )
+            }
         }
     }
 }

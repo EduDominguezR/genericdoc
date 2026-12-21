@@ -20,6 +20,7 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCase
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
@@ -35,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,10 +55,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.genericdoc.app.R
+import com.genericdoc.app.logging.AppLog
 import com.genericdoc.app.vision.BitmapLifecycle
 import com.genericdoc.app.vision.CaptureQuality
 import com.genericdoc.app.vision.FrameAnalysisResult
@@ -70,16 +75,42 @@ import java.util.concurrent.TimeUnit
 
 @Stable
 private class CameraScreenState(initialPermission: Boolean) {
+    val captureController = CameraCaptureController()
+
     var hasCameraPermission by mutableStateOf(initialPermission)
+    var isCameraBound by mutableStateOf(false)
     var isCapturing by mutableStateOf(false)
+    var rebindSignal by mutableIntStateOf(0)
+    var captureNoticeResId by mutableStateOf<Int?>(null)
     var imageCapture by mutableStateOf<ImageCapture?>(null)
     var cameraRef by mutableStateOf<Camera?>(null)
+    var cameraProviderRef: ProcessCameraProvider? = null
     var previewViewRef by mutableStateOf<PreviewView?>(null)
     var hasFlashUnit by mutableStateOf(false)
     var torchEnabled by mutableStateOf(false)
     var focusTapOffset by mutableStateOf<Offset?>(null)
     var focusVisible by mutableStateOf(false)
     var autoCaptureProgress by mutableFloatStateOf(0f)
+
+    fun syncFromController() {
+        isCameraBound = captureController.isCameraBound
+        isCapturing = captureController.isCapturing
+    }
+
+    fun markUnbound() {
+        captureController.onUnboundOrStopped()
+        syncFromController()
+        imageCapture = null
+        cameraRef = null
+        hasFlashUnit = false
+        torchEnabled = false
+    }
+
+    fun requestRebindAndNotify() {
+        markUnbound()
+        captureNoticeResId = R.string.camera_restarting_notice
+        rebindSignal++
+    }
 
     fun setTorch(enable: Boolean) {
         val cam = cameraRef ?: return
@@ -101,7 +132,8 @@ fun CameraScreen(
     onContinueToEdit: () -> Unit,
     onOpenHelp: () -> Unit,
     onDismissTip: () -> Unit,
-    onCycleTheme: () -> Unit
+    onCycleTheme: () -> Unit,
+    onToggleAutoAdjust: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -127,8 +159,12 @@ fun CameraScreen(
             onCaptureBitmap = onCaptureBitmap
         )
     }
+    val isCameraReady = camState.isCameraBound &&
+        camState.imageCapture != null &&
+        camState.cameraRef != null
     val autoCaptureEligible = state.settings.autoCaptureEnabled &&
         camState.hasCameraPermission &&
+        isCameraReady &&
         !camState.isCapturing &&
         liveState.quad != null &&
         liveState.warning == QualityWarning.NONE
@@ -146,6 +182,7 @@ fun CameraScreen(
         state = state,
         liveState = liveState,
         camState = camState,
+        isCameraReady = isCameraReady,
         autoCaptureEligible = autoCaptureEligible,
         onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
         onCapture = performCapture,
@@ -155,7 +192,8 @@ fun CameraScreen(
         onContinueToEdit = onContinueToEdit,
         onOpenHelp = onOpenHelp,
         onDismissTip = onDismissTip,
-        onCycleTheme = onCycleTheme
+        onCycleTheme = onCycleTheme,
+        onToggleAutoAdjust = onToggleAutoAdjust
     )
 }
 
@@ -173,13 +211,18 @@ private fun CameraScreenEffects(
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val liveAnalyzer = remember { VisionEngine.LiveFrameAnalyzer() }
 
+    LaunchedEffect(camState.captureNoticeResId) {
+        if (camState.captureNoticeResId != null) {
+            delay(3200L)
+            camState.captureNoticeResId = null
+        }
+    }
+
     CameraLifecycleEffects(
-        cameraRef = camState.cameraRef,
+        lifecycleOwner = lifecycleOwner,
+        camState = camState,
         analysisExecutor = analysisExecutor,
-        liveAnalyzer = liveAnalyzer,
-        focusTapOffset = camState.focusTapOffset,
-        onTorchReset = { camState.torchEnabled = false },
-        onFocusVisibleChanged = { camState.focusVisible = it }
+        liveAnalyzer = liveAnalyzer
     )
     CameraAutoCaptureEffect(
         autoCaptureEligible = autoCaptureEligible,
@@ -192,15 +235,23 @@ private fun CameraScreenEffects(
         hasCameraPermission = camState.hasCameraPermission,
         previewViewRef = camState.previewViewRef,
         captureQuality = captureQuality,
-        torchEnabled = camState.torchEnabled,
+        rebindSignal = camState.rebindSignal,
+        readTorchEnabled = { camState.torchEnabled },
         analysisExecutor = analysisExecutor,
         liveAnalyzer = liveAnalyzer,
         onLiveAnalysisResult = onLiveAnalysisResult,
-        onImageCaptureReady = { camState.imageCapture = it },
-        onCameraBound = { bound, flashAvailable, nextTorch ->
+        onCameraBound = { provider, bound, capture, flashAvailable, nextTorch ->
+            camState.cameraProviderRef = provider
+            camState.imageCapture = capture
             camState.cameraRef = bound
             camState.hasFlashUnit = flashAvailable
             camState.torchEnabled = nextTorch
+            camState.captureController.onBindSucceeded()
+            camState.syncFromController()
+        },
+        onCameraUnbound = {
+            camState.cameraProviderRef = null
+            camState.markUnbound()
         },
         onActualResolutionMeasured = onActualResolutionMeasured
     )
@@ -211,6 +262,7 @@ private fun CameraScreenContent(
     state: ScanUiState,
     liveState: CameraLiveState,
     camState: CameraScreenState,
+    isCameraReady: Boolean,
     autoCaptureEligible: Boolean,
     onRequestPermission: () -> Unit,
     onCapture: () -> Unit,
@@ -218,8 +270,10 @@ private fun CameraScreenContent(
     onContinueToEdit: () -> Unit,
     onOpenHelp: () -> Unit,
     onDismissTip: () -> Unit,
-    onCycleTheme: () -> Unit
+    onCycleTheme: () -> Unit,
+    onToggleAutoAdjust: () -> Unit
 ) {
+    val captureNoticeText = camState.captureNoticeResId?.let { stringResource(it) }
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         if (camState.hasCameraPermission) {
             CameraPreviewLayer(
@@ -249,12 +303,15 @@ private fun CameraScreenContent(
             onOpenHelp = onOpenHelp,
             onCycleTheme = onCycleTheme,
             onDismissTip = onDismissTip,
+            onToggleAutoAdjust = onToggleAutoAdjust,
             modifier = Modifier.align(Alignment.TopCenter)
         )
         CameraBottomControls(
             pageCount = state.pages.size,
             isCapturing = camState.isCapturing,
             hasCameraPermission = camState.hasCameraPermission,
+            isCameraReady = isCameraReady,
+            captureNoticeText = captureNoticeText,
             onContinueToEdit = onContinueToEdit,
             onCapture = onCapture,
             onPickFromGallery = onPickFromGallery,
@@ -290,61 +347,135 @@ private fun triggerCameraCapture(
     onActualResolutionMeasured: (Int, Int) -> Unit,
     onCaptureBitmap: (Bitmap) -> Unit
 ) {
-    val capture = camState.imageCapture ?: return
-    if (camState.isCapturing || !camState.hasCameraPermission) return
-    camState.isCapturing = true
-    camState.autoCaptureProgress = 0f
-    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-    capture.takePicture(
-        ContextCompat.getMainExecutor(context),
-        object : ImageCapture.OnImageCapturedCallback() {
-            override fun onCaptureSuccess(image: ImageProxy) {
-                val bmp = try {
-                    image.toRotatedBitmap()
-                } catch (t: Throwable) {
-                    Log.e("GenericDocCamera", "Error procesando captura", t)
-                    null
-                } finally {
-                    runCatching { image.close() }
-                }
-                camState.isCapturing = false
-                if (bmp != null) {
-                    onActualResolutionMeasured(bmp.width, bmp.height)
-                    onCaptureBitmap(bmp)
-                }
-            }
+    if (!camState.hasCameraPermission) return
+    val capture = camState.imageCapture
+    val provider = camState.cameraProviderRef
+    if (capture == null || provider == null) {
+        camState.requestRebindAndNotify()
+        return
+    }
+    val appContext = context.applicationContext
+    val gateway = object : CameraCaptureGateway {
+        override fun isUseCaseBound(): Boolean = runCatching {
+            provider.isBound(capture)
+        }.getOrDefault(false)
 
-            override fun onError(exception: ImageCaptureException) {
-                Log.e("GenericDocCamera", "Error de ImageCapture", exception)
-                camState.isCapturing = false
+        override fun takePicture(
+            onSuccess: () -> Unit,
+            onError: (CameraCaptureErrorKind) -> Unit
+        ) {
+            camState.autoCaptureProgress = 0f
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            capture.takePicture(
+                ContextCompat.getMainExecutor(appContext),
+                object : ImageCapture.OnImageCapturedCallback() {
+                    override fun onCaptureSuccess(image: ImageProxy) {
+                        val bmp = try {
+                            image.toRotatedBitmap()
+                        } catch (t: Throwable) {
+                            AppLog.error("camera", "Error procesando captura", t)
+                            Log.e("GenericDocCamera", "Error procesando captura", t)
+                            null
+                        } finally {
+                            runCatching { image.close() }
+                        }
+                        onSuccess()
+                        if (bmp != null) {
+                            onActualResolutionMeasured(bmp.width, bmp.height)
+                            onCaptureBitmap(bmp)
+                        }
+                    }
+
+                    override fun onError(exception: ImageCaptureException) {
+                        AppLog.error(
+                            "camera",
+                            "Error de ImageCapture (code=${exception.imageCaptureError})",
+                            exception
+                        )
+                        Log.e("GenericDocCamera", "Error de ImageCapture", exception)
+                        onError(mapCaptureErrorKind(exception.imageCaptureError))
+                    }
+                }
+            )
+        }
+    }
+
+    val result = camState.captureController.tryCapture(
+        gateway = gateway,
+        onSuccess = {
+            camState.syncFromController()
+        },
+        onErrorAction = { action ->
+            camState.syncFromController()
+            if (action == CaptureErrorAction.RebindAndNotify) {
+                camState.requestRebindAndNotify()
             }
         }
     )
+    camState.syncFromController()
+    when (result) {
+        CaptureAttemptResult.Started -> Unit
+        CaptureAttemptResult.Busy -> Unit
+        CaptureAttemptResult.NotBoundRebind -> {
+            AppLog.error("camera", "Intento de captura con ImageCapture desvinculado; solicitando rebind")
+            camState.requestRebindAndNotify()
+        }
+    }
+}
+
+private fun mapCaptureErrorKind(errorCode: Int): CameraCaptureErrorKind = when (errorCode) {
+    ImageCapture.ERROR_INVALID_CAMERA -> CameraCaptureErrorKind.INVALID_CAMERA
+    ImageCapture.ERROR_CAMERA_CLOSED -> CameraCaptureErrorKind.CAMERA_CLOSED
+    else -> CameraCaptureErrorKind.OTHER
 }
 
 @Composable
 private fun CameraLifecycleEffects(
-    cameraRef: Camera?,
+    lifecycleOwner: LifecycleOwner,
+    camState: CameraScreenState,
     analysisExecutor: ExecutorService,
-    liveAnalyzer: VisionEngine.LiveFrameAnalyzer,
-    focusTapOffset: Offset?,
-    onTorchReset: () -> Unit,
-    onFocusVisibleChanged: (Boolean) -> Unit
+    liveAnalyzer: VisionEngine.LiveFrameAnalyzer
 ) {
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP,
+                Lifecycle.Event.ON_DESTROY -> {
+                    runCatching { camState.cameraRef?.cameraControl?.enableTorch(false) }
+                    camState.markUnbound()
+                }
+                Lifecycle.Event.ON_START -> {
+                    if (!camState.isCameraBound &&
+                        camState.hasCameraPermission &&
+                        camState.previewViewRef != null
+                    ) {
+                        camState.rebindSignal++
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
     DisposableEffect(Unit) {
         onDispose {
-            runCatching { cameraRef?.cameraControl?.enableTorch(false) }
-            onTorchReset()
+            runCatching { camState.cameraRef?.cameraControl?.enableTorch(false) }
+            camState.cameraProviderRef = null
+            camState.markUnbound()
+            camState.previewViewRef = null
             analysisExecutor.shutdown()
             runCatching { analysisExecutor.awaitTermination(250, TimeUnit.MILLISECONDS) }
             liveAnalyzer.close()
         }
     }
-    LaunchedEffect(focusTapOffset) {
-        if (focusTapOffset != null) {
-            onFocusVisibleChanged(true)
+    LaunchedEffect(camState.focusTapOffset) {
+        if (camState.focusTapOffset != null) {
+            camState.focusVisible = true
             delay(950L)
-            onFocusVisibleChanged(false)
+            camState.focusVisible = false
         }
     }
 }
@@ -356,46 +487,136 @@ private fun CameraBindEffect(
     hasCameraPermission: Boolean,
     previewViewRef: PreviewView?,
     captureQuality: CaptureQuality,
-    torchEnabled: Boolean,
+    rebindSignal: Int,
+    readTorchEnabled: () -> Boolean,
     analysisExecutor: ExecutorService,
     liveAnalyzer: VisionEngine.LiveFrameAnalyzer,
     onLiveAnalysisResult: (FrameAnalysisResult) -> Unit,
-    onImageCaptureReady: (ImageCapture) -> Unit,
-    onCameraBound: (Camera, Boolean, Boolean) -> Unit,
+    onCameraBound: (ProcessCameraProvider, Camera, ImageCapture, Boolean, Boolean) -> Unit,
+    onCameraUnbound: () -> Unit,
     onActualResolutionMeasured: (Int, Int) -> Unit
 ) {
     var lastAnalysisMs by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(hasCameraPermission, previewViewRef, captureQuality) {
-        val pv = previewViewRef ?: return@LaunchedEffect
-        if (!hasCameraPermission) return@LaunchedEffect
-        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+    val appContext = remember(context) { context.applicationContext }
+
+    DisposableEffect(hasCameraPermission, previewViewRef, captureQuality, lifecycleOwner, rebindSignal) {
+        var disposed = false
+        var activeProvider: ProcessCameraProvider? = null
+        var activePreview: Preview? = null
+        var activeAnalysis: ImageAnalysis? = null
+        var activeUseCases: Array<UseCase> = emptyArray()
+
+        fun releaseBoundUseCases() {
+            runCatching { activeAnalysis?.clearAnalyzer() }
+            runCatching { activePreview?.surfaceProvider = null }
+            val provider = activeProvider
+            val toUnbind = activeUseCases
+            if (provider != null && toUnbind.isNotEmpty()) {
+                runCatching { provider.unbind(*toUnbind) }
+            }
+            activeAnalysis = null
+            activePreview = null
+            activeUseCases = emptyArray()
+            activeProvider = null
+        }
+
+        val pv = previewViewRef
+        if (!hasCameraPermission || pv == null) {
+            onCameraUnbound()
+            return@DisposableEffect onDispose {}
+        }
+        onCameraUnbound()
+        val cameraProviderFuture = ProcessCameraProvider.getInstance(appContext)
         cameraProviderFuture.addListener({
-            val cameraProvider = cameraProviderFuture.get()
+            if (disposed || lifecycleOwner.lifecycle.currentState == Lifecycle.State.DESTROYED) {
+                return@addListener
+            }
+            val cameraProvider = try {
+                cameraProviderFuture.get()
+            } catch (t: Throwable) {
+                AppLog.error("camera", "No se pudo obtener ProcessCameraProvider", t)
+                Log.e("GenericDocCamera", "No se pudo obtener ProcessCameraProvider", t)
+                onCameraUnbound()
+                return@addListener
+            }
+            val selector = try {
+                when {
+                    cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) -> CameraSelector.DEFAULT_BACK_CAMERA
+                    cameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) -> CameraSelector.DEFAULT_FRONT_CAMERA
+                    else -> null
+                }
+            } catch (t: Throwable) {
+                AppLog.error("camera", "Error consultando cámaras disponibles", t)
+                Log.e("GenericDocCamera", "Error consultando cámaras disponibles", t)
+                null
+            }
+            if (selector == null) {
+                AppLog.error("camera", "No hay cámaras disponibles en el dispositivo")
+                Log.e("GenericDocCamera", "No hay cámaras disponibles en el dispositivo")
+                onCameraUnbound()
+                return@addListener
+            }
+
             val preview = Preview.Builder().build().also { it.surfaceProvider = pv.surfaceProvider }
             val capture = ImageCapture.Builder()
                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                 .setResolutionSelector(buildResolutionSelector(captureQuality))
                 .build()
-            onImageCaptureReady(capture)
-            val analysis = buildImageAnalysisUseCase(analysisExecutor, liveAnalyzer, { lastAnalysisMs }, { lastAnalysisMs = it }, onLiveAnalysisResult)
-            runCatching {
+            val analysis = buildImageAnalysisUseCase(
+                analysisExecutor = analysisExecutor,
+                liveAnalyzer = liveAnalyzer,
+                getLastAnalysisMs = { lastAnalysisMs },
+                setLastAnalysisMs = { lastAnalysisMs = it },
+                onLiveAnalysisResult = onLiveAnalysisResult
+            )
+
+            var boundWithAnalysis = true
+            val boundCamera = try {
                 cameraProvider.unbindAll()
-                val boundCamera = cameraProvider.bindToLifecycle(
-                    lifecycleOwner,
-                    CameraSelector.DEFAULT_BACK_CAMERA,
-                    preview,
-                    capture,
-                    analysis
-                )
-                val flashAvailable = boundCamera.cameraInfo.hasFlashUnit()
-                val nextTorch = if (!flashAvailable) false else torchEnabled
-                if (nextTorch) boundCamera.cameraControl.enableTorch(true)
-                onCameraBound(boundCamera, flashAvailable, nextTorch)
-                capture.resolutionInfo?.resolution?.let { actual ->
-                    onActualResolutionMeasured(actual.width, actual.height)
+                cameraProvider.bindToLifecycle(lifecycleOwner, selector, preview, capture, analysis)
+            } catch (primaryError: Throwable) {
+                boundWithAnalysis = false
+                runCatching { analysis.clearAnalyzer() }
+                Log.w("GenericDocCamera", "Fallo al vincular preview+capture+analysis; reintentando sin analysis", primaryError)
+                try {
+                    cameraProvider.unbindAll()
+                    cameraProvider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
+                } catch (fallbackError: Throwable) {
+                    AppLog.error("camera", "No se pudo vincular la cámara", fallbackError)
+                    Log.e("GenericDocCamera", "No se pudo vincular la cámara", fallbackError)
+                    null
                 }
             }
-        }, ContextCompat.getMainExecutor(context))
+
+            activeProvider = cameraProvider
+            activePreview = preview
+            activeAnalysis = if (boundWithAnalysis) analysis else null
+            activeUseCases = if (boundWithAnalysis) {
+                arrayOf(preview, capture, analysis)
+            } else {
+                arrayOf(preview, capture)
+            }
+
+            if (disposed || boundCamera == null || lifecycleOwner.lifecycle.currentState == Lifecycle.State.DESTROYED) {
+                releaseBoundUseCases()
+                onCameraUnbound()
+                return@addListener
+            }
+
+            val flashAvailable = boundCamera.cameraInfo.hasFlashUnit()
+            val nextTorch = if (!flashAvailable) false else readTorchEnabled()
+            if (nextTorch) runCatching { boundCamera.cameraControl.enableTorch(true) }
+            onCameraBound(cameraProvider, boundCamera, capture, flashAvailable, nextTorch)
+            capture.resolutionInfo?.resolution?.let { actual ->
+                onActualResolutionMeasured(actual.width, actual.height)
+            }
+        }, ContextCompat.getMainExecutor(appContext))
+
+        onDispose {
+            disposed = true
+            releaseBoundUseCases()
+            onCameraUnbound()
+        }
     }
 }
 
@@ -495,7 +716,12 @@ private fun ImageProxy.toRotatedBitmap(): Bitmap? {
     val degrees = imageInfo.rotationDegrees
     if (degrees == 0) return raw
     val matrix = Matrix().apply { postRotate(degrees.toFloat()) }
-    val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
-    BitmapLifecycle.recycleIfNotIn(raw, rotated)
-    return rotated
+    return try {
+        val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
+        BitmapLifecycle.recycleIfNotIn(raw, rotated)
+        rotated
+    } catch (t: Throwable) {
+        BitmapLifecycle.recycleIfNotIn(raw)
+        throw t
+    }
 }

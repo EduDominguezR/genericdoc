@@ -318,6 +318,7 @@ fun QualityWarningBanner(
         QualityWarning.SHADOW -> R.string.quality_shadow
         QualityWarning.BLURRY -> R.string.quality_blurry
         QualityWarning.NO_DOCUMENT -> R.string.quality_no_doc
+        QualityWarning.CUT_OFF -> R.string.quality_cut_off
     }
 
     Card(

@@ -52,6 +52,40 @@ object ScanEnhancer {
         val morphOpenSize: Int
     )
 
+    data class EnhancedPlusParams(
+        val shadowStrength: Double,
+        val whiteBalanceStrength: Double,
+        val claheClipLimit: Double,
+        val unsharpAmount: Double,
+        val whiteClipGain: Double
+    )
+
+    data class ShadowFreeParams(
+        val shadowStrength: Double
+    )
+
+    data class ReceiptParams(
+        val shadowStrength: Double,
+        val contrastGain: Double,
+        val blockSize: Int,
+        val adaptiveC: Double,
+        val softBlendWeight: Double
+    )
+
+    data class PencilWhiteboardParams(
+        val shadowStrength: Double,
+        val claheClipLimit: Double,
+        val unsharpAmount: Double,
+        val contrastGain: Double
+    )
+
+    data class VividColorParams(
+        val whiteBalanceStrength: Double,
+        val saturationScale: Double,
+        val contrastGain: Double,
+        val unsharpAmount: Double
+    )
+
     fun clampIntensity(intensity: Int): Int = intensity.coerceIn(MIN_INTENSITY, MAX_INTENSITY)
 
     fun supportsIntensity(preset: FilterPreset): Boolean = preset != FilterPreset.ORIGINAL
@@ -123,6 +157,60 @@ object ScanEnhancer {
         )
     }
 
+    fun computeEnhancedPlusParams(intensity: Int): EnhancedPlusParams {
+        val t = clampIntensity(intensity) / 100.0
+        return EnhancedPlusParams(
+            shadowStrength = 0.55 + 0.45 * t,
+            whiteBalanceStrength = 0.45 + 0.50 * t,
+            claheClipLimit = 1.6 + (VisionThresholds.ENHANCED_PLUS_CLAHE_CLIP_LIMIT - 1.6) * t,
+            unsharpAmount = 0.35 + 0.65 * t,
+            whiteClipGain = 1.04 + 0.14 * t
+        )
+    }
+
+    fun computeShadowFreeParams(intensity: Int): ShadowFreeParams {
+        val t = clampIntensity(intensity) / 100.0
+        return ShadowFreeParams(shadowStrength = 0.25 + 0.75 * t)
+    }
+
+    fun computeReceiptParams(intensity: Int, imageWidth: Int, imageHeight: Int): ReceiptParams {
+        val t = clampIntensity(intensity) / 100.0
+        val minSide = max(1, min(imageWidth, imageHeight))
+        val rawBlock = VisionThresholds.RECEIPT_MIN_BLOCK_SIZE + (minSide / 140)
+        val blockSize = ensureOddInRange(
+            rawBlock,
+            VisionThresholds.RECEIPT_MIN_BLOCK_SIZE,
+            VisionThresholds.RECEIPT_MAX_BLOCK_SIZE
+        )
+        return ReceiptParams(
+            shadowStrength = 0.65 + 0.35 * t,
+            contrastGain = 1.20 + 0.55 * t,
+            blockSize = blockSize,
+            adaptiveC = 5.0 + 9.0 * t,
+            softBlendWeight = 0.35 + 0.45 * t
+        )
+    }
+
+    fun computePencilWhiteboardParams(intensity: Int): PencilWhiteboardParams {
+        val t = clampIntensity(intensity) / 100.0
+        return PencilWhiteboardParams(
+            shadowStrength = 0.45 + 0.50 * t,
+            claheClipLimit = 1.4 + (VisionThresholds.PENCIL_CLAHE_CLIP_LIMIT - 1.4) * t,
+            unsharpAmount = 0.30 + 0.65 * t,
+            contrastGain = 1.08 + 0.34 * t
+        )
+    }
+
+    fun computeVividColorParams(intensity: Int): VividColorParams {
+        val t = clampIntensity(intensity) / 100.0
+        return VividColorParams(
+            whiteBalanceStrength = 0.15 + 0.45 * t,
+            saturationScale = 1.08 + 0.32 * t,
+            contrastGain = 1.04 + 0.18 * t,
+            unsharpAmount = 0.10 + 0.30 * t
+        )
+    }
+
     fun computeWhiteBalanceGains(
         meanR: Double,
         meanG: Double,
@@ -155,10 +243,12 @@ object ScanEnhancer {
         intensity: Int = DEFAULT_INTENSITY,
         brightnessOffset: Float = 0f,
         contrastScale: Float = 1f,
+        sharpness: Float = 0f,
         maxLongSidePx: Int = PREVIEW_MAX_SIDE_PX
     ): Bitmap {
         if (!VisionEngine.ensureInitialized()) return bitmap
         val safeIntensity = clampIntensity(intensity)
+        val safeSharpness = sharpness.coerceIn(0f, 1f)
         val (baseW, baseH) = computeSafeDimensions(bitmap.width, bitmap.height, maxLongSidePx)
         val attemptScales = floatArrayOf(1.0f, 0.72f, 0.50f)
 
@@ -177,7 +267,8 @@ object ScanEnhancer {
                     preset = preset,
                     intensity = safeIntensity,
                     brightnessOffset = brightnessOffset,
-                    contrastScale = contrastScale
+                    contrastScale = contrastScale,
+                    sharpness = safeSharpness
                 )
             } catch (oom: OutOfMemoryError) {
                 Log.w(TAG, "OOM en ScanEnhancer ($preset) a ${targetW}x${targetH}, reintentando", oom)
@@ -197,10 +288,12 @@ object ScanEnhancer {
         preset: FilterPreset,
         intensity: Int,
         brightnessOffset: Float,
-        contrastScale: Float
+        contrastScale: Float,
+        sharpness: Float
     ): Bitmap {
         val src = Mat()
         val adjusted = Mat()
+        val filtered = Mat()
         val out = Mat()
         try {
             Utils.bitmapToMat(bitmap, src)
@@ -209,18 +302,35 @@ object ScanEnhancer {
             src.convertTo(adjusted, -1, alpha, beta)
 
             when (preset) {
-                FilterPreset.ORIGINAL -> adjusted.copyTo(out)
-                FilterPreset.ENHANCED -> applyMagicColor(adjusted, out, intensity)
-                FilterPreset.GRAYSCALE -> applyCleanGray(adjusted, out, intensity)
-                FilterPreset.BLACK_AND_WHITE -> applyDocumentBw(adjusted, out, intensity)
+                FilterPreset.ORIGINAL -> adjusted.copyTo(filtered)
+                FilterPreset.ENHANCED -> applyMagicColor(adjusted, filtered, intensity)
+                FilterPreset.GRAYSCALE -> applyCleanGray(adjusted, filtered, intensity)
+                FilterPreset.BLACK_AND_WHITE -> applyDocumentBw(adjusted, filtered, intensity)
+                FilterPreset.ENHANCED_PLUS -> applyEnhancedPlus(adjusted, filtered, intensity)
+                FilterPreset.SHADOW_FREE -> applyShadowFree(adjusted, filtered, intensity)
+                FilterPreset.RECEIPT -> applyReceipt(adjusted, filtered, intensity)
+                FilterPreset.PENCIL_WHITEBOARD -> applyPencilWhiteboard(adjusted, filtered, intensity)
+                FilterPreset.VIVID_COLOR -> applyVividColor(adjusted, filtered, intensity)
+            }
+
+            if (sharpness > 0.01f) {
+                applyUnsharpMask(filtered, out, amount = sharpness.toDouble() * 1.15, sigma = 1.2)
+            } else {
+                filtered.copyTo(out)
             }
 
             val result = Bitmap.createBitmap(out.cols(), out.rows(), Bitmap.Config.ARGB_8888)
-            Utils.matToBitmap(out, result)
+            try {
+                Utils.matToBitmap(out, result)
+            } catch (t: Throwable) {
+                BitmapLifecycle.recycleIfNotIn(result)
+                throw t
+            }
             return result
         } finally {
             runCatching { src.release() }
             runCatching { adjusted.release() }
+            runCatching { filtered.release() }
             runCatching { out.release() }
         }
     }
@@ -350,6 +460,187 @@ object ScanEnhancer {
             runCatching { bw.release() }
             runCatching { opened.release() }
             runCatching { kernel.release() }
+        }
+    }
+
+    private fun applyEnhancedPlus(rgbaIn: Mat, rgbaOut: Mat, intensity: Int) {
+        val params = computeEnhancedPlusParams(intensity)
+        val bgr = Mat()
+        val balanced = Mat()
+        val shadowFree = Mat()
+        val lab = Mat()
+        val claheBgr = Mat()
+        val boosted = Mat()
+        val sharpened = Mat()
+        val blend = Mat()
+        val labChannels = ArrayList<Mat>(3)
+        val clahe = Imgproc.createCLAHE(params.claheClipLimit, Size(8.0, 8.0))
+        try {
+            Imgproc.cvtColor(rgbaIn, bgr, Imgproc.COLOR_RGBA2BGR)
+            applyGrayWorldWhiteBalance(bgr, balanced, params.whiteBalanceStrength)
+            removeShadowsColor(balanced, shadowFree, params.shadowStrength)
+
+            Imgproc.cvtColor(shadowFree, lab, Imgproc.COLOR_BGR2Lab)
+            Core.split(lab, labChannels)
+            clahe.apply(labChannels[0], labChannels[0])
+            Core.merge(labChannels, lab)
+            Imgproc.cvtColor(lab, claheBgr, Imgproc.COLOR_Lab2BGR)
+
+            // Empuja ligeramente blancos altos para un papel más limpio manteniendo texto oscuro
+            claheBgr.convertTo(boosted, -1, params.whiteClipGain, -6.0 * (params.whiteClipGain - 1.0) * 12.0)
+            applyUnsharpMask(boosted, sharpened, amount = params.unsharpAmount, sigma = 1.25)
+
+            if (intensity < MAX_INTENSITY) {
+                val t = intensity / 100.0
+                Core.addWeighted(bgr, 1.0 - t, sharpened, t, 0.0, blend)
+                Imgproc.cvtColor(blend, rgbaOut, Imgproc.COLOR_BGR2RGBA)
+            } else {
+                Imgproc.cvtColor(sharpened, rgbaOut, Imgproc.COLOR_BGR2RGBA)
+            }
+        } finally {
+            runCatching { bgr.release() }
+            runCatching { balanced.release() }
+            runCatching { shadowFree.release() }
+            runCatching { lab.release() }
+            runCatching { claheBgr.release() }
+            runCatching { boosted.release() }
+            runCatching { sharpened.release() }
+            runCatching { blend.release() }
+            labChannels.forEach { runCatching { it.release() } }
+        }
+    }
+
+    private fun applyShadowFree(rgbaIn: Mat, rgbaOut: Mat, intensity: Int) {
+        val params = computeShadowFreeParams(intensity)
+        val bgr = Mat()
+        val shadowFree = Mat()
+        try {
+            Imgproc.cvtColor(rgbaIn, bgr, Imgproc.COLOR_RGBA2BGR)
+            removeShadowsColor(bgr, shadowFree, params.shadowStrength)
+            Imgproc.cvtColor(shadowFree, rgbaOut, Imgproc.COLOR_BGR2RGBA)
+        } finally {
+            runCatching { bgr.release() }
+            runCatching { shadowFree.release() }
+        }
+    }
+
+    private fun applyReceipt(rgbaIn: Mat, rgbaOut: Mat, intensity: Int) {
+        val params = computeReceiptParams(intensity, rgbaIn.cols(), rgbaIn.rows())
+        val gray = Mat()
+        val shadowFree = Mat()
+        val normalized = Mat()
+        val contrasted = Mat()
+        val smooth = Mat()
+        val binary = Mat()
+        val blended = Mat()
+        try {
+            Imgproc.cvtColor(rgbaIn, gray, Imgproc.COLOR_RGBA2GRAY)
+            removeShadowsGray(gray, shadowFree, params.shadowStrength)
+            Core.normalize(shadowFree, normalized, 0.0, 255.0, Core.NORM_MINMAX)
+            normalized.convertTo(contrasted, -1, params.contrastGain, -18.0)
+            Imgproc.GaussianBlur(contrasted, smooth, Size(3.0, 3.0), 0.0)
+            Imgproc.adaptiveThreshold(
+                smooth,
+                binary,
+                255.0,
+                Imgproc.ADAPTIVE_THRESH_GAUSSIAN_C,
+                Imgproc.THRESH_BINARY,
+                params.blockSize,
+                params.adaptiveC
+            )
+            // Umbral adaptativo suave mezclado con gris contrastado para recuperar papel térmico desvaído
+            Core.addWeighted(contrasted, 1.0 - params.softBlendWeight, binary, params.softBlendWeight, 0.0, blended)
+            Imgproc.cvtColor(blended, rgbaOut, Imgproc.COLOR_GRAY2RGBA)
+        } finally {
+            runCatching { gray.release() }
+            runCatching { shadowFree.release() }
+            runCatching { normalized.release() }
+            runCatching { contrasted.release() }
+            runCatching { smooth.release() }
+            runCatching { binary.release() }
+            runCatching { blended.release() }
+        }
+    }
+
+    private fun applyPencilWhiteboard(rgbaIn: Mat, rgbaOut: Mat, intensity: Int) {
+        val params = computePencilWhiteboardParams(intensity)
+        val bgr = Mat()
+        val shadowFree = Mat()
+        val lab = Mat()
+        val claheBgr = Mat()
+        val contrasted = Mat()
+        val sharpened = Mat()
+        val blend = Mat()
+        val labChannels = ArrayList<Mat>(3)
+        val clahe = Imgproc.createCLAHE(params.claheClipLimit, Size(6.0, 6.0))
+        try {
+            Imgproc.cvtColor(rgbaIn, bgr, Imgproc.COLOR_RGBA2BGR)
+            removeShadowsColor(bgr, shadowFree, params.shadowStrength)
+            Imgproc.cvtColor(shadowFree, lab, Imgproc.COLOR_BGR2Lab)
+            Core.split(lab, labChannels)
+            clahe.apply(labChannels[0], labChannels[0])
+            Core.merge(labChannels, lab)
+            Imgproc.cvtColor(lab, claheBgr, Imgproc.COLOR_Lab2BGR)
+            claheBgr.convertTo(contrasted, -1, params.contrastGain, -8.0)
+            applyUnsharpMask(contrasted, sharpened, amount = params.unsharpAmount, sigma = 1.1)
+
+            if (intensity < MAX_INTENSITY) {
+                val t = intensity / 100.0
+                Core.addWeighted(bgr, 1.0 - t, sharpened, t, 0.0, blend)
+                Imgproc.cvtColor(blend, rgbaOut, Imgproc.COLOR_BGR2RGBA)
+            } else {
+                Imgproc.cvtColor(sharpened, rgbaOut, Imgproc.COLOR_BGR2RGBA)
+            }
+        } finally {
+            runCatching { bgr.release() }
+            runCatching { shadowFree.release() }
+            runCatching { lab.release() }
+            runCatching { claheBgr.release() }
+            runCatching { contrasted.release() }
+            runCatching { sharpened.release() }
+            runCatching { blend.release() }
+            labChannels.forEach { runCatching { it.release() } }
+        }
+    }
+
+    private fun applyVividColor(rgbaIn: Mat, rgbaOut: Mat, intensity: Int) {
+        val params = computeVividColorParams(intensity)
+        val bgr = Mat()
+        val balanced = Mat()
+        val hsv = Mat()
+        val boostedBgr = Mat()
+        val contrasted = Mat()
+        val sharpened = Mat()
+        val hsvChannels = ArrayList<Mat>(3)
+        try {
+            Imgproc.cvtColor(rgbaIn, bgr, Imgproc.COLOR_RGBA2BGR)
+            applyGrayWorldWhiteBalance(bgr, balanced, params.whiteBalanceStrength)
+            Imgproc.cvtColor(balanced, hsv, Imgproc.COLOR_BGR2HSV)
+            Core.split(hsv, hsvChannels)
+            hsvChannels[1].convertTo(hsvChannels[1], -1, params.saturationScale, 0.0)
+            Core.merge(hsvChannels, hsv)
+            Imgproc.cvtColor(hsv, boostedBgr, Imgproc.COLOR_HSV2BGR)
+            boostedBgr.convertTo(contrasted, -1, params.contrastGain, 0.0)
+            applyUnsharpMask(contrasted, sharpened, amount = params.unsharpAmount, sigma = 1.2)
+            Imgproc.cvtColor(sharpened, rgbaOut, Imgproc.COLOR_BGR2RGBA)
+        } finally {
+            runCatching { bgr.release() }
+            runCatching { balanced.release() }
+            runCatching { hsv.release() }
+            runCatching { boostedBgr.release() }
+            runCatching { contrasted.release() }
+            runCatching { sharpened.release() }
+            hsvChannels.forEach { runCatching { it.release() } }
+        }
+    }
+
+    private fun applyUnsharpMask(src: Mat, dst: Mat, amount: Double, sigma: Double) {
+        val blurred = Mat()
+        try {
+            Imgproc.GaussianBlur(src, blurred, Size(0.0, 0.0), sigma)
+            Core.addWeighted(src, 1.0 + amount, blurred, -amount, 0.0, dst)
+        } finally {
+            runCatching { blurred.release() }
         }
     }
 

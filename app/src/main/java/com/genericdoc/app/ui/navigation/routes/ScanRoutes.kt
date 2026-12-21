@@ -43,7 +43,8 @@ internal fun NavGraphBuilder.registerScanRoutes(
                     ThemeMode.DARK -> ThemeMode.SYSTEM
                 }
                 viewModel.setThemeMode(next)
-            }
+            },
+            onToggleAutoAdjust = { viewModel.setAutoAdjustEnabled(!state.settings.autoAdjustEnabled) }
         )
     }
 
@@ -54,9 +55,14 @@ internal fun NavGraphBuilder.registerScanRoutes(
             onSelectPage = viewModel::selectActivePage,
             onDragCorner = viewModel::updateCorner,
             onAutoCrop = viewModel::runAutoCropOnActivePage,
+            onAutoAdjust = viewModel::runAutoAdjustOnActivePage,
+            onRestoreOriginal = viewModel::restoreOriginalOnActivePage,
             onRotate = viewModel::rotateActivePage,
+            onRotateLeft = viewModel::rotateActivePageLeft,
+            onFlipHorizontal = viewModel::flipActivePageHorizontal,
             onBrightnessChange = viewModel::setBrightness,
             onContrastChange = viewModel::setContrast,
+            onSharpnessChange = viewModel::setSharpness,
             onApplySignature = viewModel::setSignatureOnActivePage,
             onApplyWatermark = viewModel::setWatermarkOnActivePage,
             onEnsureOriginalDisplay = viewModel::ensureOriginalDisplayForActivePage,

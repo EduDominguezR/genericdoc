@@ -30,4 +30,35 @@ object VisionThresholds {
     const val ADAPTIVE_THRESH_BLOCK_SIZE = 21
     const val ADAPTIVE_THRESH_C = 10.0
     const val ENHANCED_CLAHE_CLIP_LIMIT = 2.2
+    const val ENHANCED_PLUS_CLAHE_CLIP_LIMIT = 3.2
+    const val RECEIPT_MIN_BLOCK_SIZE = 21
+    const val RECEIPT_MAX_BLOCK_SIZE = 41
+    const val PENCIL_CLAHE_CLIP_LIMIT = 2.6
+
+    // Ajuste automático (análisis reducido ~800–1000 px)
+    const val AUTO_ADJUST_ANALYSIS_MAX_SIDE_PX = 900
+    const val CUT_OFF_EDGE_TOLERANCE = 0.025f
+    const val FALLBACK_MARGIN_INSET = 0.02f
+
+    // Detección alternativa (Canny suave + cierre morfológico)
+    const val FALLBACK_CANNY_LOW = 30.0
+    const val FALLBACK_CANNY_HIGH = 100.0
+    const val FALLBACK_MORPH_CLOSE_SIZE = 11.0
+    const val FALLBACK_ADAPTIVE_BLOCK_SIZE = 31
+    const val FALLBACK_ADAPTIVE_C = 9.0
+
+    // Perspectiva y enderezado fino (deskew)
+    const val MIN_ASPECT_RATIO = 0.35
+    const val MAX_ASPECT_RATIO = 2.85
+    const val DESKEW_MIN_ANGLE_DEG = 0.4
+    const val DESKEW_MAX_ANGLE_DEG = 12.0
+    const val ORIENTATION_CONFIDENCE_RATIO = 1.65
+
+    // Elección automática de filtro según estadísticas de contenido
+    const val AUTO_FILTER_COLOR_SAT_THRESHOLD = 42.0
+    const val AUTO_FILTER_COLOR_STD_THRESHOLD = 38.0
+    const val AUTO_FILTER_LOW_SAT_THRESHOLD = 22.0
+    const val AUTO_FILTER_DARK_INK_RATIO_MIN = 0.03
+    const val AUTO_FILTER_DARK_INK_RATIO_MAX = 0.48
+    const val AUTO_FILTER_LIGHT_BG_LUMA = 140.0
 }

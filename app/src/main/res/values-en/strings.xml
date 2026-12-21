@@ -35,6 +35,11 @@
     <string name="filter_enhanced">Magic Color</string>
     <string name="filter_grayscale">Clean Gray</string>
     <string name="filter_bw">B&amp;W Doc</string>
+    <string name="filter_enhanced_plus">Enhanced Plus</string>
+    <string name="filter_shadow_free">Shadow-Free</string>
+    <string name="filter_receipt">Receipt</string>
+    <string name="filter_pencil_whiteboard">Pencil/Whiteboard</string>
+    <string name="filter_vivid_color">Vivid Color</string>
 
     <!-- Camera tips and warnings -->
     <string name="camera_fixed_tip">Find good light, avoid shadows, and place the page on a plain dark surface</string>
@@ -42,12 +47,17 @@
     <string name="quality_shadow">Shadows on the page: change the light angle</string>
     <string name="quality_blurry">Hold the phone steady to avoid a blurry image</string>
     <string name="quality_no_doc">Move closer to the document on a plain surface</string>
+    <string name="quality_cut_off">The document looks cut off. Want to retake the photo?</string>
+    <string name="action_retake">Retake</string>
     <string name="camera_turn_on_light">Turn on light</string>
     <string name="camera_torch_on_cd">Turn off flashlight</string>
     <string name="camera_torch_off_cd">Turn on flashlight</string>
     <string name="camera_cycle_theme_cd">Switch theme: %1$s</string>
     <string name="camera_auto_capture_on">Auto capture enabled</string>
     <string name="camera_auto_capture_steady">Hold steady: capturing…</string>
+    <string name="camera_auto_adjust_on">Auto adjust on</string>
+    <string name="camera_auto_adjust_off">Auto adjust off</string>
+    <string name="camera_auto_adjust_cd">Toggle auto adjust: %1$s</string>
     <string name="camera_batch_pages">Pages in batch: %1$d</string>
     <string name="camera_pick_gallery">Import photo from gallery</string>
     <string name="camera_permission_title">Camera access required</string>
@@ -115,6 +125,17 @@
     <string name="edit_contrast_value">Contrast: %1$d%%</string>
     <string name="edit_brightness">Brightness</string>
     <string name="edit_contrast">Contrast</string>
+    <string name="edit_sharpness">Sharpness</string>
+    <string name="edit_sharpness_value">Sharpness: %1$d%%</string>
+    <string name="edit_auto_adjust">Auto adjust</string>
+    <string name="edit_restore_original">Restore original</string>
+    <string name="edit_detect_again">Detect again</string>
+    <string name="edit_rotate_left">Rotate left</string>
+    <string name="edit_rotate_right">Rotate right</string>
+    <string name="edit_flip_horizontal">Flip</string>
+    <string name="edit_rotated_badge">Rotated %1$d°</string>
+    <string name="edit_flipped_badge">Horizontal flip</string>
+    <string name="cd_corner_magnifier">Precision magnifier for the selected corner</string>
     <string name="edit_sign">Sign</string>
     <string name="edit_watermark">Watermark</string>
     <string name="edit_watermark_label">Watermark text</string>
@@ -200,6 +221,9 @@
     <string name="settings_open_camera_measure">open camera to measure sensor</string>
     <string name="settings_auto_capture">Auto capture</string>
     <string name="settings_auto_capture_desc">Captures automatically after 1.5s steady with document framed.</string>
+    <string name="settings_auto_adjust">Auto adjust</string>
+    <string name="settings_auto_adjust_desc">Detects edges, straightens, and recommends the best filter on capture or import.</string>
+    <string name="settings_default_filter">Default filter</string>
     <string name="settings_default_format">Default format</string>
     <string name="settings_default_page_size">Page size</string>
     <string name="settings_pdf_compression">PDF compression</string>
@@ -508,4 +532,6 @@
     <string name="error_friendly_generic">Could not complete the operation.</string>
     <string name="cd_decorative_icon" translatable="false" />
     <string name="settings_option_selected_cd">%1$s selected</string>
+    <string name="camera_restarting_notice">The camera was restarting. Please try again.</string>
+    <string name="camera_capture_unavailable_cd">Capture unavailable: camera is starting</string>
 </resources>

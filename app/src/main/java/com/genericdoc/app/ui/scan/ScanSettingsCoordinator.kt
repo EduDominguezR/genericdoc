@@ -6,6 +6,7 @@ import com.genericdoc.app.export.PdfPageSize
 import com.genericdoc.app.ui.theme.ThemeMode
 import com.genericdoc.app.vision.CaptureQuality
 import com.genericdoc.app.vision.CaptureResolutionHelper
+import com.genericdoc.app.vision.FilterPreset
 import com.genericdoc.app.vision.PdfCompression
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,6 +79,14 @@ internal class ScanSettingsCoordinator(
 
     fun setAutoCaptureEnabled(enabled: Boolean) {
         scope.launch { settingsRepository.setAutoCaptureEnabled(enabled) }
+    }
+
+    fun setAutoAdjustEnabled(enabled: Boolean) {
+        scope.launch { settingsRepository.setAutoAdjustEnabled(enabled) }
+    }
+
+    fun setDefaultFilterPreset(preset: FilterPreset) {
+        scope.launch { settingsRepository.setDefaultFilterPreset(preset) }
     }
 
     fun recordActualCameraResolution(width: Int, height: Int) {

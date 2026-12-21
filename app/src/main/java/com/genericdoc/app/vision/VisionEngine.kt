@@ -406,7 +406,9 @@ object VisionEngine {
     fun warpPerspective(
         bitmap: Bitmap,
         quad: DocumentQuad,
-        rotationDegrees: Int = 0
+        rotationDegrees: Int = 0,
+        flipHorizontal: Boolean = false,
+        deskewAngleDegrees: Double = 0.0
     ): Bitmap {
         if (!ensureInitialized()) return bitmap
 
@@ -421,7 +423,13 @@ object VisionEngine {
                 } else {
                     bitmap
                 }
-                return warpPerspectiveSinglePass(inputBitmap, quad, rotationDegrees)
+                return warpPerspectiveSinglePass(
+                    bitmap = inputBitmap,
+                    quad = quad,
+                    rotationDegrees = rotationDegrees,
+                    flipHorizontal = flipHorizontal,
+                    deskewAngleDegrees = deskewAngleDegrees
+                )
             } catch (t: Throwable) {
                 Log.e(TAG, "Error en warpPerspective a escala $scale", t)
                 if (t is OutOfMemoryError) System.gc()
@@ -440,11 +448,15 @@ object VisionEngine {
     private fun warpPerspectiveSinglePass(
         bitmap: Bitmap,
         quad: DocumentQuad,
-        rotationDegrees: Int
+        rotationDegrees: Int,
+        flipHorizontal: Boolean,
+        deskewAngleDegrees: Double
     ): Bitmap {
         val src = Mat()
         val dst = Mat()
+        val deskewed = Mat()
         val rotated = Mat()
+        val flipped = Mat()
         try {
             Utils.bitmapToMat(bitmap, src)
             val w = src.cols().toDouble()
@@ -457,11 +469,13 @@ object VisionEngine {
 
             val widthTop = hypot(tr.x - tl.x, tr.y - tl.y)
             val widthBottom = hypot(br.x - bl.x, br.y - bl.y)
-            val targetWidth = max(64, max(widthTop, widthBottom).roundToInt())
+            val rawWidth = max(widthTop, widthBottom)
 
             val heightLeft = hypot(bl.x - tl.x, bl.y - tl.y)
             val heightRight = hypot(br.x - tr.x, br.y - tr.y)
-            val targetHeight = max(64, max(heightLeft, heightRight).roundToInt())
+            val rawHeight = max(heightLeft, heightRight)
+
+            val (targetWidth, targetHeight) = AutoAdjust.clampAspectRatio(rawWidth, rawHeight)
 
             val srcPoints = MatOfPoint2f(tl, tr, br, bl)
             val dstPoints = MatOfPoint2f(
@@ -485,14 +499,47 @@ object VisionEngine {
                 transform.release()
             }
 
-            val finalMat = VisionOpenCvOps.applyRotation(dst, rotated, rotationDegrees)
+            val afterDeskew = if (kotlin.math.abs(deskewAngleDegrees) in VisionThresholds.DESKEW_MIN_ANGLE_DEG..VisionThresholds.DESKEW_MAX_ANGLE_DEG) {
+                val center = Point(dst.cols() / 2.0, dst.rows() / 2.0)
+                val rotMat = Imgproc.getRotationMatrix2D(center, deskewAngleDegrees, 1.0)
+                try {
+                    Imgproc.warpAffine(
+                        dst,
+                        deskewed,
+                        rotMat,
+                        Size(dst.cols().toDouble(), dst.rows().toDouble()),
+                        Imgproc.INTER_CUBIC,
+                        Core.BORDER_REPLICATE
+                    )
+                    deskewed
+                } finally {
+                    rotMat.release()
+                }
+            } else {
+                dst
+            }
+
+            val afterRotate = VisionOpenCvOps.applyRotation(afterDeskew, rotated, rotationDegrees)
+            val finalMat = if (flipHorizontal) {
+                Core.flip(afterRotate, flipped, 1)
+                flipped
+            } else {
+                afterRotate
+            }
             val result = Bitmap.createBitmap(finalMat.cols(), finalMat.rows(), Bitmap.Config.ARGB_8888)
-            Utils.matToBitmap(finalMat, result)
+            try {
+                Utils.matToBitmap(finalMat, result)
+            } catch (t: Throwable) {
+                BitmapLifecycle.recycleIfNotIn(result)
+                throw t
+            }
             return result
         } finally {
             src.release()
             dst.release()
+            deskewed.release()
             rotated.release()
+            flipped.release()
         }
     }
 
@@ -506,6 +553,7 @@ object VisionEngine {
         brightnessOffset: Float = 0f,
         contrastScale: Float = 1f,
         intensity: Int = ScanEnhancer.DEFAULT_INTENSITY,
+        sharpness: Float = 0f,
         maxLongSidePx: Int = ScanEnhancer.PREVIEW_MAX_SIDE_PX
     ): Bitmap {
         return ScanEnhancer.enhance(
@@ -514,6 +562,7 @@ object VisionEngine {
             intensity = intensity,
             brightnessOffset = brightnessOffset,
             contrastScale = contrastScale,
+            sharpness = sharpness,
             maxLongSidePx = maxLongSidePx
         )
     }

@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.util.Log
 import com.genericdoc.app.R
+import com.genericdoc.app.vision.AutoAdjust
 import com.genericdoc.app.vision.BitmapLifecycle
 import com.genericdoc.app.vision.BitmapOverlayRenderer
 import com.genericdoc.app.vision.DocumentQuad
@@ -28,7 +29,8 @@ internal class PageEditCoordinator(
     private val draftCoordinator: DraftBatchCoordinator,
     private val uiState: MutableStateFlow<ScanUiState>,
     private val workingCacheDir: () -> File,
-    private val refreshEstimatedSize: () -> Unit
+    private val refreshEstimatedSize: () -> Unit,
+    private val defaultFilterPreset: () -> FilterPreset = { FilterPreset.ENHANCED }
 ) {
     private var filterJob: Job? = null
     private var applyAllJob: Job? = null
@@ -127,7 +129,7 @@ internal class PageEditCoordinator(
     fun updateCorner(cornerIndex: Int, point: NormalizedPoint) {
         uiState.update { state ->
             val page = state.activePage ?: return@update state
-            val clamped = NormalizedPoint(point.x.coerceIn(0.02f, 0.98f), point.y.coerceIn(0.02f, 0.98f))
+            val clamped = NormalizedPoint(point.x.coerceIn(0f, 1f), point.y.coerceIn(0f, 1f))
             val updatedQuad = when (cornerIndex) {
                 0 -> page.quad.copy(topLeft = clamped)
                 1 -> page.quad.copy(topRight = clamped)
@@ -142,22 +144,118 @@ internal class PageEditCoordinator(
     fun runAutoCropOnActivePage() {
         val page = uiState.value.activePage ?: return
         scope.launch(Dispatchers.Default) {
+            var decoded: Bitmap? = null
             try {
-                val sample = page.displayBitmap?.takeIf { !page.displayIsFiltered && !it.isRecycled }
-                    ?: withContext(Dispatchers.IO) {
-                        VisionEngine.decodeFileSampled(page.originalPath, VisionEngine.UI_DISPLAY_MAX_SIDE_PX)
-                    }
-                    ?: return@launch
+                val existing = page.displayBitmap?.takeIf { !page.displayIsFiltered && !it.isRecycled }
+                val sample = existing ?: withContext(Dispatchers.IO) {
+                    VisionEngine.decodeFileSampled(page.originalPath, VisionEngine.UI_DISPLAY_MAX_SIDE_PX)
+                }?.also { decoded = it } ?: return@launch
                 val detected = VisionEngine.detectDocumentQuad(sample) ?: DocumentQuad.defaultInset()
                 uiState.update { state ->
                     val current = state.activePage ?: return@update state
-                    updatePageAt(state, state.activePageIndex, ocrCoordinator.invalidatePageOcr(current).copy(quad = detected))
+                    updatePageAt(
+                        state,
+                        state.activePageIndex,
+                        ocrCoordinator.invalidatePageOcr(current).copy(
+                            quad = detected,
+                            isCutOff = AutoAdjust.isQuadCutOff(detected)
+                        )
+                    )
                 }
                 withContext(Dispatchers.IO) { draftCoordinator.persistDraftSnapshot() }
             } catch (t: Throwable) {
                 Log.e(TAG, "Error en recorte automático", t)
+            } finally {
+                decoded?.let { BitmapLifecycle.recycleIfNotIn(it) }
             }
         }
+    }
+
+    fun runAutoAdjustOnActivePage() {
+        val page = uiState.value.activePage ?: return
+        val pageId = page.id
+        uiState.update { it.copy(isProcessingPage = true, uiErrorMessage = null) }
+        scope.launch(Dispatchers.Default) {
+            var decoded: Bitmap? = null
+            try {
+                val existing = page.displayBitmap?.takeIf { !page.displayIsFiltered && !it.isRecycled }
+                val sample = existing ?: withContext(Dispatchers.IO) {
+                    VisionEngine.decodeFileSampled(page.originalPath, VisionEngine.UI_DISPLAY_MAX_SIDE_PX)
+                }?.also { decoded = it } ?: run {
+                    uiState.update { it.copy(isProcessingPage = false) }
+                    return@launch
+                }
+                val result = AutoAdjust.analyze(sample, defaultFilterPreset())
+                uiState.update { state ->
+                    val idx = state.pages.indexOfFirst { it.id == pageId }
+                    if (idx < 0) return@update state.copy(isProcessingPage = false)
+                    val current = state.pages[idx]
+                    updatePageAt(
+                        state.copy(isProcessingPage = false),
+                        idx,
+                        ocrCoordinator.invalidatePageOcr(current).copy(
+                            quad = result.quad,
+                            rotationDegrees = (result.autoRotationDegrees % 360 + 360) % 360,
+                            deskewAngleDegrees = result.deskewAngleDegrees,
+                            isCutOff = result.isCutOff,
+                            filterPreset = result.recommendedFilter,
+                            filterIntensity = ScanEnhancer.DEFAULT_INTENSITY,
+                            warpedPath = null,
+                            filteredPath = null
+                        )
+                    )
+                }
+                withContext(Dispatchers.IO) { draftCoordinator.persistDraftSnapshot() }
+            } catch (t: Throwable) {
+                Log.e(TAG, "Error en ajuste automático", t)
+                uiState.update {
+                    it.copy(
+                        isProcessingPage = false,
+                        uiErrorMessage = app.getString(R.string.vm_err_process_page, t.localizedMessage ?: t.javaClass.simpleName)
+                    )
+                }
+            } finally {
+                decoded?.let { BitmapLifecycle.recycleIfNotIn(it) }
+            }
+        }
+    }
+
+    fun restoreOriginalOnActivePage() {
+        val page = uiState.value.activePage ?: return
+        val pageId = page.id
+        ocrCoordinator.cancelBackgroundOcr(pageId)
+        filterJob?.cancel()
+        uiState.update { state ->
+            val idx = state.pages.indexOfFirst { it.id == pageId }
+            if (idx < 0) return@update state
+            val current = state.pages[idx]
+            updatePageAt(
+                state.copy(
+                    hasUnsavedEditChanges = if (state.editingDocumentId != null) true else state.hasUnsavedEditChanges
+                ),
+                idx,
+                ocrCoordinator.invalidatePageOcr(current).copy(
+                    quad = ScanBatchOps.fullImageQuad(),
+                    rotationDegrees = 0,
+                    flipHorizontal = false,
+                    deskewAngleDegrees = 0.0,
+                    isCutOff = false,
+                    brightnessOffset = 0f,
+                    contrastScale = 1f,
+                    sharpness = 0f,
+                    filterPreset = FilterPreset.ORIGINAL,
+                    filterIntensity = ScanEnhancer.DEFAULT_INTENSITY,
+                    signatureStrokes = emptyList(),
+                    watermarkText = "",
+                    warpedPath = null,
+                    filteredPath = null,
+                    displayIsFiltered = false
+                )
+            )
+        }
+        draftCoordinator.persistDraftSnapshotAsync()
+        ensureOriginalDisplayForActivePage()
+        refreshEstimatedSize()
     }
 
     fun rotateActivePage() {
@@ -165,6 +263,27 @@ internal class PageEditCoordinator(
             val page = state.activePage ?: return@update state
             val nextRot = (page.rotationDegrees + 90) % 360
             updatePageAt(state, state.activePageIndex, ocrCoordinator.invalidatePageOcr(page).copy(rotationDegrees = nextRot))
+        }
+        draftCoordinator.persistDraftSnapshotAsync()
+    }
+
+    fun rotateActivePageLeft() {
+        uiState.update { state ->
+            val page = state.activePage ?: return@update state
+            val nextRot = (page.rotationDegrees + 270) % 360
+            updatePageAt(state, state.activePageIndex, ocrCoordinator.invalidatePageOcr(page).copy(rotationDegrees = nextRot))
+        }
+        draftCoordinator.persistDraftSnapshotAsync()
+    }
+
+    fun flipActivePageHorizontal() {
+        uiState.update { state ->
+            val page = state.activePage ?: return@update state
+            updatePageAt(
+                state,
+                state.activePageIndex,
+                ocrCoordinator.invalidatePageOcr(page).copy(flipHorizontal = !page.flipHorizontal)
+            )
         }
         draftCoordinator.persistDraftSnapshotAsync()
     }
@@ -188,6 +307,18 @@ internal class PageEditCoordinator(
                 state,
                 state.activePageIndex,
                 ocrCoordinator.invalidatePageOcr(page).copy(contrastScale = scale.coerceIn(0.6f, 2.0f))
+            )
+        }
+        draftCoordinator.persistDraftSnapshotAsync()
+    }
+
+    fun setSharpness(sharpness: Float) {
+        uiState.update { state ->
+            val page = state.activePage ?: return@update state
+            updatePageAt(
+                state,
+                state.activePageIndex,
+                ocrCoordinator.invalidatePageOcr(page).copy(sharpness = sharpness.coerceIn(0f, 1f))
             )
         }
         draftCoordinator.persistDraftSnapshotAsync()
@@ -379,6 +510,7 @@ internal class PageEditCoordinator(
                 intensity = intensity,
                 brightnessOffset = page.brightnessOffset,
                 contrastScale = page.contrastScale,
+                sharpness = page.sharpness,
                 maxLongSidePx = ScanEnhancer.THUMBNAIL_MAX_SIDE_PX
             )
             enhanced
@@ -398,7 +530,13 @@ internal class PageEditCoordinator(
             sourceBmp = VisionEngine.decodeFileSampled(page.originalPath, ScanEnhancer.PREVIEW_MAX_SIDE_PX)
                 ?: throw IllegalStateException("No se encontró el archivo de la página.")
             warped = withContext(Dispatchers.Default) {
-                VisionEngine.warpPerspective(sourceBmp, page.quad, page.rotationDegrees)
+                VisionEngine.warpPerspective(
+                    bitmap = sourceBmp,
+                    quad = page.quad,
+                    rotationDegrees = page.rotationDegrees,
+                    flipHorizontal = page.flipHorizontal,
+                    deskewAngleDegrees = page.deskewAngleDegrees
+                )
             }
             BitmapLifecycle.recycleIfNotIn(sourceBmp, warped)
 
@@ -451,7 +589,13 @@ internal class PageEditCoordinator(
                     ?: throw IllegalStateException("Falta imagen de origen.")
                 origBmp = orig
                 val warpedOrig = withContext(Dispatchers.Default) {
-                    VisionEngine.warpPerspective(orig, page.quad, page.rotationDegrees)
+                    VisionEngine.warpPerspective(
+                        bitmap = orig,
+                        quad = page.quad,
+                        rotationDegrees = page.rotationDegrees,
+                        flipHorizontal = page.flipHorizontal,
+                        deskewAngleDegrees = page.deskewAngleDegrees
+                    )
                 }
                 BitmapLifecycle.recycleIfNotIn(orig, warpedOrig)
                 warpedOrig
@@ -495,7 +639,13 @@ internal class PageEditCoordinator(
                     ?: throw IllegalStateException("Falta imagen de origen.")
                 origBmp = orig
                 val warpedOrig = withContext(Dispatchers.Default) {
-                    VisionEngine.warpPerspective(orig, page.quad, page.rotationDegrees)
+                    VisionEngine.warpPerspective(
+                        bitmap = orig,
+                        quad = page.quad,
+                        rotationDegrees = page.rotationDegrees,
+                        flipHorizontal = page.flipHorizontal,
+                        deskewAngleDegrees = page.deskewAngleDegrees
+                    )
                 }
                 BitmapLifecycle.recycleIfNotIn(orig, warpedOrig)
                 warpedOrig
@@ -507,6 +657,7 @@ internal class PageEditCoordinator(
                     intensity = intensity,
                     brightnessOffset = page.brightnessOffset,
                     contrastScale = page.contrastScale,
+                    sharpness = page.sharpness,
                     maxLongSidePx = ScanEnhancer.PREVIEW_MAX_SIDE_PX
                 )
             }
@@ -541,6 +692,7 @@ internal class PageEditCoordinator(
                     intensity = intensity,
                     brightnessOffset = page.brightnessOffset,
                     contrastScale = page.contrastScale,
+                    sharpness = page.sharpness,
                     maxLongSidePx = ScanEnhancer.PREVIEW_MAX_SIDE_PX
                 )
             }

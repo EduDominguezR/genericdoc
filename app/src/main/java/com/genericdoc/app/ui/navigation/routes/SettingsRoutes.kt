@@ -20,6 +20,8 @@ internal fun NavGraphBuilder.registerSettingsRoute(
             onSelectTheme = viewModel::setThemeMode,
             onSelectCaptureQuality = viewModel::setCaptureQuality,
             onToggleAutoCapture = viewModel::setAutoCaptureEnabled,
+            onToggleAutoAdjust = viewModel::setAutoAdjustEnabled,
+            onSelectDefaultFilter = viewModel::setDefaultFilterPreset,
             onSelectPdfCompression = viewModel::setPdfCompression,
             onSelectDefaultPageSize = viewModel::setDefaultPageSize,
             onSelectDefaultFormat = viewModel::setDefaultFormat,

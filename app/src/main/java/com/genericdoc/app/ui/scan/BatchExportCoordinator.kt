@@ -178,7 +178,13 @@ internal class BatchExportCoordinator(
                     try {
                         fullOrig = VisionEngine.decodeFileFullResSafe(page.originalPath, 3200)
                             ?: throw IllegalStateException(app.getString(R.string.vm_err_open_page, idx + 1))
-                        warped = VisionEngine.warpPerspective(fullOrig, page.quad, page.rotationDegrees)
+                        warped = VisionEngine.warpPerspective(
+                            bitmap = fullOrig,
+                            quad = page.quad,
+                            rotationDegrees = page.rotationDegrees,
+                            flipHorizontal = page.flipHorizontal,
+                            deskewAngleDegrees = page.deskewAngleDegrees
+                        )
                         BitmapLifecycle.recycleIfNotIn(fullOrig, warped)
 
                         filtered = withContext(Dispatchers.Default) {
@@ -188,6 +194,7 @@ internal class BatchExportCoordinator(
                                 brightnessOffset = page.brightnessOffset,
                                 contrastScale = page.contrastScale,
                                 intensity = page.filterIntensity,
+                                sharpness = page.sharpness,
                                 maxLongSidePx = ScanEnhancer.EXPORT_MAX_SIDE_PX
                             )
                         }
@@ -366,7 +373,13 @@ internal class BatchExportCoordinator(
         try {
             fullOrig = VisionEngine.decodeFileFullResSafe(page.originalPath, 4096)
                 ?: throw IllegalStateException(app.getString(R.string.vm_err_open_page, idx + 1))
-            warped = VisionEngine.warpPerspective(fullOrig, page.quad, page.rotationDegrees)
+            warped = VisionEngine.warpPerspective(
+                bitmap = fullOrig,
+                quad = page.quad,
+                rotationDegrees = page.rotationDegrees,
+                flipHorizontal = page.flipHorizontal,
+                deskewAngleDegrees = page.deskewAngleDegrees
+            )
             BitmapLifecycle.recycleIfNotIn(fullOrig, warped)
 
             filtered = withContext(Dispatchers.Default) {
@@ -376,6 +389,7 @@ internal class BatchExportCoordinator(
                     brightnessOffset = page.brightnessOffset,
                     contrastScale = page.contrastScale,
                     intensity = page.filterIntensity,
+                    sharpness = page.sharpness,
                     maxLongSidePx = ScanEnhancer.EXPORT_MAX_SIDE_PX
                 )
             }

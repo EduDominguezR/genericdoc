@@ -198,7 +198,11 @@ internal class DraftBatchCoordinator(
                         filterPreset = p.filterPreset,
                         signatureStrokes = p.signatureStrokes,
                         watermarkText = p.watermarkText,
-                        filterIntensity = p.filterIntensity
+                        filterIntensity = p.filterIntensity,
+                        flipHorizontal = p.flipHorizontal,
+                        sharpness = p.sharpness,
+                        deskewAngleDegrees = p.deskewAngleDegrees,
+                        isCutOff = p.isCutOff
                     )
                 },
                 activePageIndex = snapshot.activePageIndex,
@@ -230,6 +234,10 @@ internal class DraftBatchCoordinator(
             rotationDegrees = p.rotationDegrees,
             brightnessOffset = p.brightnessOffset,
             contrastScale = p.contrastScale,
+            sharpness = p.sharpness,
+            flipHorizontal = p.flipHorizontal,
+            deskewAngleDegrees = p.deskewAngleDegrees,
+            isCutOff = p.isCutOff,
             filterPreset = p.filterPreset,
             filterIntensity = p.filterIntensity,
             signatureStrokes = p.signatureStrokes,

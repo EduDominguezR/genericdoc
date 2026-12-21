@@ -27,11 +27,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.BrandingWatermark
+import androidx.compose.material.icons.automirrored.rounded.RotateLeft
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Flip
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -76,6 +79,7 @@ internal fun EditExpandableToolPanels(
     onWatermarkDraftChange: (String) -> Unit,
     onBrightnessChange: (Float) -> Unit,
     onContrastChange: (Float) -> Unit,
+    onSharpnessChange: (Float) -> Unit = {},
     onApplySignature: (List<SignatureStroke>) -> Unit,
     onApplyWatermark: (String) -> Unit,
     onClosePanel: () -> Unit
@@ -94,6 +98,17 @@ internal fun EditExpandableToolPanels(
         Column {
             Text(stringResource(R.string.edit_contrast_value, (page.contrastScale * 100).toInt()), style = MaterialTheme.typography.labelLarge)
             Slider(value = page.contrastScale, onValueChange = onContrastChange, valueRange = 0.6f..1.8f)
+        }
+    }
+    AnimatedVisibility(visible = activePanel == EditToolPanel.SHARPNESS, enter = enterAnim, exit = exitAnim) {
+        Column {
+            Text(stringResource(R.string.edit_sharpness_value, (page.sharpness * 100).toInt()), style = MaterialTheme.typography.labelLarge)
+            Slider(
+                value = page.sharpness,
+                onValueChange = onSharpnessChange,
+                valueRange = 0f..1f,
+                modifier = Modifier.testTag("edit_sharpness_slider")
+            )
         }
     }
     AnimatedVisibility(visible = activePanel == EditToolPanel.SIGNATURE, enter = enterAnim, exit = exitAnim) {
@@ -146,7 +161,11 @@ internal fun EditToolChipsRow(
     page: ScannedPage,
     activePanel: EditToolPanel,
     onAutoCrop: () -> Unit,
+    onAutoAdjust: () -> Unit = {},
+    onRestoreOriginal: () -> Unit = {},
     onRotate: () -> Unit,
+    onRotateLeft: () -> Unit = {},
+    onFlipHorizontal: () -> Unit = {},
     onTogglePanel: (EditToolPanel) -> Unit
 ) {
     FlowRow(
@@ -154,16 +173,53 @@ internal fun EditToolChipsRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        OutlinedButton(onClick = onAutoCrop, modifier = Modifier.heightIn(min = 48.dp)) {
+        OutlinedButton(
+            onClick = onAutoAdjust,
+            modifier = Modifier.heightIn(min = 48.dp).testTag("edit_auto_adjust_button")
+        ) {
+            Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.size(6.dp))
+            Text(stringResource(R.string.edit_auto_adjust))
+        }
+        OutlinedButton(
+            onClick = onRestoreOriginal,
+            modifier = Modifier.heightIn(min = 48.dp).testTag("edit_restore_original_button")
+        ) {
+            Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.size(6.dp))
+            Text(stringResource(R.string.edit_restore_original))
+        }
+        OutlinedButton(
+            onClick = onAutoCrop,
+            modifier = Modifier.heightIn(min = 48.dp).testTag("edit_detect_again_button")
+        ) {
             Icon(Icons.Rounded.CropFree, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.size(6.dp))
-            Text(stringResource(R.string.action_auto_crop))
+            Text(stringResource(R.string.edit_detect_again))
         }
-        OutlinedButton(onClick = onRotate, modifier = Modifier.heightIn(min = 48.dp)) {
+        OutlinedButton(
+            onClick = onRotateLeft,
+            modifier = Modifier.heightIn(min = 48.dp).testTag("edit_rotate_left_button")
+        ) {
+            Icon(Icons.AutoMirrored.Rounded.RotateLeft, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.size(6.dp))
+            Text(stringResource(R.string.edit_rotate_left))
+        }
+        OutlinedButton(
+            onClick = onRotate,
+            modifier = Modifier.heightIn(min = 48.dp).testTag("edit_rotate_right_button")
+        ) {
             Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.size(6.dp))
-            Text(stringResource(R.string.action_rotate))
+            Text(stringResource(R.string.edit_rotate_right))
         }
+        FilterChip(
+            selected = page.flipHorizontal,
+            onClick = onFlipHorizontal,
+            label = { Text(stringResource(R.string.edit_flip_horizontal)) },
+            leadingIcon = { Icon(Icons.Rounded.Flip, contentDescription = null) },
+            modifier = Modifier.minimumInteractiveComponentSize().testTag("edit_flip_button")
+        )
         FilterChip(
             selected = activePanel == EditToolPanel.BRIGHTNESS,
             onClick = { onTogglePanel(EditToolPanel.BRIGHTNESS) },
@@ -177,6 +233,13 @@ internal fun EditToolChipsRow(
             label = { Text(stringResource(R.string.edit_contrast)) },
             leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, contentDescription = null) },
             modifier = Modifier.minimumInteractiveComponentSize()
+        )
+        FilterChip(
+            selected = activePanel == EditToolPanel.SHARPNESS || page.sharpness > 0.01f,
+            onClick = { onTogglePanel(EditToolPanel.SHARPNESS) },
+            label = { Text(stringResource(R.string.edit_sharpness)) },
+            leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, contentDescription = null) },
+            modifier = Modifier.minimumInteractiveComponentSize().testTag("edit_sharpness_chip")
         )
         FilterChip(
             selected = activePanel == EditToolPanel.SIGNATURE || page.signatureStrokes.isNotEmpty(),

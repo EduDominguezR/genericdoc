@@ -13,6 +13,7 @@ import com.genericdoc.app.export.ExportFormat
 import com.genericdoc.app.export.PdfPageSize
 import com.genericdoc.app.ui.theme.ThemeMode
 import com.genericdoc.app.vision.CaptureQuality
+import com.genericdoc.app.vision.FilterPreset
 import com.genericdoc.app.vision.PdfCompression
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -32,7 +33,9 @@ data class UserSettings(
     val seenTipEdit: Boolean = false,
     val seenTipSave: Boolean = false,
     val genericDocStampEnabled: Boolean = true,
-    val autoCaptureEnabled: Boolean = false
+    val autoCaptureEnabled: Boolean = false,
+    val autoAdjustEnabled: Boolean = true,
+    val defaultFilterPreset: FilterPreset = FilterPreset.ENHANCED
 )
 
 class SettingsRepository(private val context: Context) {
@@ -50,6 +53,8 @@ class SettingsRepository(private val context: Context) {
         val SEEN_TIP_SAVE = booleanPreferencesKey("seen_tip_save")
         val GENERICDOC_STAMP_ENABLED = booleanPreferencesKey("genericdoc_stamp_enabled")
         val AUTO_CAPTURE_ENABLED = booleanPreferencesKey("auto_capture_enabled")
+        val AUTO_ADJUST_ENABLED = booleanPreferencesKey("auto_adjust_enabled")
+        val DEFAULT_FILTER_PRESET = stringPreferencesKey("default_filter_preset")
     }
 
     val settingsFlow: Flow<UserSettings> = context.settingsDataStore.data.map { prefs ->
@@ -76,7 +81,10 @@ class SettingsRepository(private val context: Context) {
             seenTipEdit = prefs[Keys.SEEN_TIP_EDIT] ?: false,
             seenTipSave = prefs[Keys.SEEN_TIP_SAVE] ?: false,
             genericDocStampEnabled = prefs[Keys.GENERICDOC_STAMP_ENABLED] ?: true,
-            autoCaptureEnabled = prefs[Keys.AUTO_CAPTURE_ENABLED] ?: false
+            autoCaptureEnabled = prefs[Keys.AUTO_CAPTURE_ENABLED] ?: false,
+            autoAdjustEnabled = prefs[Keys.AUTO_ADJUST_ENABLED] ?: true,
+            defaultFilterPreset = prefs[Keys.DEFAULT_FILTER_PRESET]?.let { FilterPreset.fromName(it) }
+                ?: FilterPreset.ENHANCED
         )
     }
 
@@ -136,6 +144,14 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setAutoCaptureEnabled(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.AUTO_CAPTURE_ENABLED] = enabled }
+    }
+
+    suspend fun setAutoAdjustEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.AUTO_ADJUST_ENABLED] = enabled }
+    }
+
+    suspend fun setDefaultFilterPreset(preset: FilterPreset) {
+        context.settingsDataStore.edit { it[Keys.DEFAULT_FILTER_PRESET] = preset.name }
     }
 
     companion object {

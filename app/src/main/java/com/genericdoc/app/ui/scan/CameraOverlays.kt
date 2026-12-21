@@ -21,9 +21,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
@@ -50,8 +52,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.genericdoc.app.R
@@ -80,6 +88,7 @@ internal fun CameraTopOverlay(
     onOpenHelp: () -> Unit,
     onCycleTheme: () -> Unit,
     onDismissTip: () -> Unit,
+    onToggleAutoAdjust: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -101,6 +110,10 @@ internal fun CameraTopOverlay(
                 onCycleTheme = onCycleTheme
             )
         }
+        AutoAdjustQuickToggle(
+            enabled = state.settings.autoAdjustEnabled,
+            onToggle = onToggleAutoAdjust
+        )
         Surface(shape = RoundedCornerShape(16.dp), color = Color.Black.copy(alpha = 0.72f)) {
             Text(
                 text = stringResource(R.string.camera_fixed_tip),
@@ -195,6 +208,48 @@ private fun CameraTopActionButtons(
 }
 
 @Composable
+private fun AutoAdjustQuickToggle(
+    enabled: Boolean,
+    onToggle: () -> Unit
+) {
+    val label = stringResource(if (enabled) R.string.camera_auto_adjust_on else R.string.camera_auto_adjust_off)
+    val toggleCd = stringResource(R.string.camera_auto_adjust_cd, label)
+    val bgColor = if (enabled) CyanAccent.copy(alpha = 0.92f) else Color.Black.copy(alpha = 0.68f)
+    val fgColor = if (enabled) Color(0xFF001A21) else Color.White
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = bgColor,
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(role = Role.Switch, onClick = onToggle)
+            .semantics {
+                contentDescription = toggleCd
+                selected = enabled
+            }
+            .testTag("camera_auto_adjust_toggle")
+    ) {
+        CenteredRow(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            spacing = 8.dp
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.AutoFixHigh,
+                contentDescription = null,
+                tint = fgColor,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = fgColor
+            )
+        }
+    }
+}
+
+@Composable
 private fun AutoCaptureBanner(eligible: Boolean, progress: Float) {
     Surface(shape = RoundedCornerShape(14.dp), color = Color.Black.copy(alpha = 0.72f)) {
         Column(
@@ -226,11 +281,14 @@ internal fun CameraBottomControls(
     pageCount: Int,
     isCapturing: Boolean,
     hasCameraPermission: Boolean,
+    isCameraReady: Boolean = hasCameraPermission,
+    captureNoticeText: String? = null,
     onContinueToEdit: () -> Unit,
     onCapture: () -> Unit,
     onPickFromGallery: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val unavailableState = stringResource(R.string.camera_capture_unavailable_cd)
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -240,6 +298,24 @@ internal fun CameraBottomControls(
             modifier = Modifier.widthIn(max = 600.dp).padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            AnimatedVisibility(
+                visible = !captureNoticeText.isNullOrBlank(),
+                enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) + expandVertically(),
+                exit = fadeOut(spring(stiffness = Spring.StiffnessMediumLow)) + shrinkVertically()
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.fillMaxWidth().testTag("camera_restart_notice")
+                ) {
+                    Text(
+                        text = captureNoticeText.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -265,9 +341,16 @@ internal fun CameraBottomControls(
                 text = stringResource(R.string.action_capture),
                 icon = Icons.Rounded.CameraAlt,
                 isLoading = isCapturing,
-                enabled = hasCameraPermission,
+                enabled = hasCameraPermission && isCameraReady,
                 onClick = onCapture,
-                modifier = Modifier.heightIn(min = 64.dp).testTag("capture_button")
+                modifier = Modifier
+                    .heightIn(min = 64.dp)
+                    .semantics {
+                        if (!isCameraReady) {
+                            stateDescription = unavailableState
+                        }
+                    }
+                    .testTag("capture_button")
             )
             OutlinedButton(
                 onClick = onPickFromGallery,

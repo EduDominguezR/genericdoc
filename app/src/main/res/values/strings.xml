@@ -35,6 +35,11 @@
     <string name="filter_enhanced">Color mágico</string>
     <string name="filter_grayscale">Gris limpio</string>
     <string name="filter_bw">Documento B/N</string>
+    <string name="filter_enhanced_plus">Mejorado Plus</string>
+    <string name="filter_shadow_free">Sin sombras</string>
+    <string name="filter_receipt">Recibo</string>
+    <string name="filter_pencil_whiteboard">Lápiz/pizarra</string>
+    <string name="filter_vivid_color">Color vivo</string>
 
     <!-- Consejos y avisos de cámara -->
     <string name="camera_fixed_tip">Busca buena luz, evita sombras y apoya la hoja sobre un fondo liso y oscuro</string>
@@ -42,12 +47,17 @@
     <string name="quality_shadow">Hay sombras sobre la hoja: cambia el ángulo de la luz</string>
     <string name="quality_blurry">Mantén firme el móvil para evitar imagen borrosa</string>
     <string name="quality_no_doc">Acerca el documento y busca un fondo liso</string>
+    <string name="quality_cut_off">Parece que el documento está cortado. ¿Quieres repetir la foto?</string>
+    <string name="action_retake">Repetir</string>
     <string name="camera_turn_on_light">Enciende la luz</string>
     <string name="camera_torch_on_cd">Apagar linterna</string>
     <string name="camera_torch_off_cd">Encender linterna</string>
     <string name="camera_cycle_theme_cd">Cambiar tema: %1$s</string>
     <string name="camera_auto_capture_on">Captura automática activada</string>
     <string name="camera_auto_capture_steady">Mantén firme: capturando…</string>
+    <string name="camera_auto_adjust_on">Autoajuste activado</string>
+    <string name="camera_auto_adjust_off">Autoajuste desactivado</string>
+    <string name="camera_auto_adjust_cd">Alternar ajuste automático: %1$s</string>
     <string name="camera_batch_pages">Páginas en el lote: %1$d</string>
     <string name="camera_pick_gallery">Importar foto desde galería</string>
     <string name="camera_permission_title">Se necesita acceso a la cámara</string>
@@ -115,6 +125,17 @@
     <string name="edit_contrast_value">Contraste: %1$d%%</string>
     <string name="edit_brightness">Brillo</string>
     <string name="edit_contrast">Contraste</string>
+    <string name="edit_sharpness">Nitidez</string>
+    <string name="edit_sharpness_value">Nitidez: %1$d%%</string>
+    <string name="edit_auto_adjust">Ajuste automático</string>
+    <string name="edit_restore_original">Restaurar original</string>
+    <string name="edit_detect_again">Detectar de nuevo</string>
+    <string name="edit_rotate_left">Rotar izq.</string>
+    <string name="edit_rotate_right">Rotar der.</string>
+    <string name="edit_flip_horizontal">Voltear</string>
+    <string name="edit_rotated_badge">Giro %1$d°</string>
+    <string name="edit_flipped_badge">Volteo horizontal</string>
+    <string name="cd_corner_magnifier">Lupa de precisión para la esquina seleccionada</string>
     <string name="edit_sign">Firmar</string>
     <string name="edit_watermark">Marca de agua</string>
     <string name="edit_watermark_label">Texto de marca de agua</string>
@@ -200,6 +221,9 @@
     <string name="settings_open_camera_measure">abre la cámara para medir el sensor</string>
     <string name="settings_auto_capture">Captura automática</string>
     <string name="settings_auto_capture_desc">Captura sola tras 1,5 s estable con el marco detectado.</string>
+    <string name="settings_auto_adjust">Ajuste automático</string>
+    <string name="settings_auto_adjust_desc">Detecta bordes, endereza y recomienda el mejor filtro al capturar o importar.</string>
+    <string name="settings_default_filter">Filtro predeterminado</string>
     <string name="settings_default_format">Formato por defecto</string>
     <string name="settings_default_page_size">Tamaño de hoja</string>
     <string name="settings_pdf_compression">Compresión del PDF</string>
@@ -508,4 +532,6 @@
     <string name="error_friendly_generic">No se pudo completar la operación.</string>
     <string name="cd_decorative_icon" translatable="false" />
     <string name="settings_option_selected_cd">%1$s seleccionado</string>
+    <string name="camera_restarting_notice">La cámara se estaba reiniciando. Inténtalo de nuevo.</string>
+    <string name="camera_capture_unavailable_cd">Captura no disponible: cámara iniciándose</string>
 </resources>

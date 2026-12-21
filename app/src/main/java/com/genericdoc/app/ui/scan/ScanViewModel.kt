@@ -110,7 +110,8 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
         draftCoordinator = draftCoordinator,
         uiState = _uiState,
         workingCacheDir = ::workingCacheDir,
-        refreshEstimatedSize = { exportCoordinator.refreshEstimatedFileSize() }
+        refreshEstimatedSize = { exportCoordinator.refreshEstimatedFileSize() },
+        defaultFilterPreset = { _uiState.value.settings.defaultFilterPreset }
     )
     private val exportCoordinator: BatchExportCoordinator = BatchExportCoordinator(
         app = application,
@@ -198,6 +199,8 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
     fun dismissContextualTip(screen: String) = settingsCoordinator.dismissContextualTip(screen)
     fun setGenericDocStampEnabled(enabled: Boolean) = settingsCoordinator.setGenericDocStampEnabled(enabled)
     fun setAutoCaptureEnabled(enabled: Boolean) = settingsCoordinator.setAutoCaptureEnabled(enabled)
+    fun setAutoAdjustEnabled(enabled: Boolean) = settingsCoordinator.setAutoAdjustEnabled(enabled)
+    fun setDefaultFilterPreset(preset: FilterPreset) = settingsCoordinator.setDefaultFilterPreset(preset)
     fun recordActualCameraResolution(width: Int, height: Int) = settingsCoordinator.recordActualCameraResolution(width, height)
 
     fun checkForUpdates() = updateCoordinator.checkForUpdates()
@@ -251,9 +254,14 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
     fun rotateActivePageAndRenderPreview() = editCoordinator.rotateActivePageAndRenderPreview()
     fun updateCorner(cornerIndex: Int, point: NormalizedPoint) = editCoordinator.updateCorner(cornerIndex, point)
     fun runAutoCropOnActivePage() = editCoordinator.runAutoCropOnActivePage()
+    fun runAutoAdjustOnActivePage() = editCoordinator.runAutoAdjustOnActivePage()
+    fun restoreOriginalOnActivePage() = editCoordinator.restoreOriginalOnActivePage()
     fun rotateActivePage() = editCoordinator.rotateActivePage()
+    fun rotateActivePageLeft() = editCoordinator.rotateActivePageLeft()
+    fun flipActivePageHorizontal() = editCoordinator.flipActivePageHorizontal()
     fun setBrightness(offset: Float) = editCoordinator.setBrightness(offset)
     fun setContrast(scale: Float) = editCoordinator.setContrast(scale)
+    fun setSharpness(sharpness: Float) = editCoordinator.setSharpness(sharpness)
     fun setSignatureOnActivePage(strokes: List<SignatureStroke>) = editCoordinator.setSignatureOnActivePage(strokes)
     fun setWatermarkOnActivePage(text: String) = editCoordinator.setWatermarkOnActivePage(text)
     fun applyEditAndRenderPreview(onComplete: () -> Unit) = editCoordinator.applyEditAndRenderPreview(onComplete)

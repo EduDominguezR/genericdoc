@@ -2,6 +2,7 @@ package com.genericdoc.app.ocr
 
 import android.graphics.Bitmap
 import android.util.Log
+import com.genericdoc.app.logging.AppLog
 import java.io.File
 import java.io.InputStream
 
@@ -55,6 +56,7 @@ object TessdataManager {
             source.listTrainedDataAssets().filter { it in BUNDLED_ASSET_FILES }
         } catch (t: Throwable) {
             safeLogE(TAG, "No se pudieron listar eng.traineddata y spa.traineddata en assets/tessdata", t)
+            AppLog.error("ocr", "No se pudieron listar modelos OCR", t)
             errors.add("No se pudieron leer los modelos de idioma incluidos: ${t.localizedMessage ?: t.javaClass.simpleName}")
             emptyList()
         }
@@ -99,6 +101,7 @@ object TessdataManager {
             } catch (t: Throwable) {
                 tmp.delete()
                 safeLogE(TAG, "Error copiando $fileName desde assets", t)
+                AppLog.error("ocr", "Error copiando modelo OCR", t)
                 errors.add("Error copiando $fileName: ${t.localizedMessage ?: t.javaClass.simpleName}")
             }
         }

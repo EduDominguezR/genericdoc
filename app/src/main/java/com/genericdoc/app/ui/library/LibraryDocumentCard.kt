@@ -43,6 +43,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -91,6 +93,11 @@ internal fun DocumentCard(
                 onClick = { if (isSelectionActive) onToggleSelect() else onOpen() },
                 onLongClick = onToggleSelect
             )
+            .semantics {
+                if (isSelectionActive || isSelected) {
+                    selected = isSelected
+                }
+            }
             .testTag("doc_card_${item.id}")
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

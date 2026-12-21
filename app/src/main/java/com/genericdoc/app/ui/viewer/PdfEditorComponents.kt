@@ -63,6 +63,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -210,7 +211,11 @@ private fun PdfEditorPageTile(
         color = MaterialTheme.colorScheme.surface,
         border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
         tonalElevation = if (isSelected) 4.dp else 1.dp,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onToggleSelect).testTag("pdf_editor_page_card_$index")
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = androidx.compose.ui.semantics.Role.Checkbox, onClick = onToggleSelect)
+            .semantics { selected = isSelected }
+            .testTag("pdf_editor_page_card_$index")
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
             Box(

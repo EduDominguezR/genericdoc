@@ -124,6 +124,7 @@ data class PdfToolsUiState(
     val isProcessing: Boolean = false,
     val progressMessage: String = "",
     val errorMessage: String? = null,
+    val errorDetails: String? = null,
     val result: PdfToolExecutionSummary? = null,
     // Options per tool
     val imageFormat: ToolImageFormat = ToolImageFormat.JPEG,
@@ -163,6 +164,7 @@ internal fun PdfToolsUiState.withSelectedTool(
         openedDirectlyToTool = isDirect,
         mergePdfs = if (shouldClearMergeList) emptyList() else mergePdfs,
         errorMessage = null,
+        errorDetails = null,
         result = null,
         progressMessage = ""
     )

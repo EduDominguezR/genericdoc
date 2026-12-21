@@ -1,0 +1,61 @@
+# Perfil base inicial escrito manualmente (Baseline Profile) para GenericDoc.
+# Nota: este archivo cubre las rutas críticas de arranque en frío y las pantallas principales.
+# Un perfil generado con Jetpack Macrobenchmark en un dispositivo físico suele ofrecer
+# mejores resultados que estas reglas manuales.
+
+# Arranque de la aplicación y actividad principal
+Lcom/genericdoc/app/GenericDocApplication;
+Lcom/genericdoc/app/MainActivity;
+Lcom/genericdoc/app/crash/CrashHandler;
+Lcom/genericdoc/app/logging/AppLog;
+Lcom/genericdoc/app/logging/AppLogEnvironment;
+Lcom/genericdoc/app/logging/AppLogLevel;
+
+# Tema, navegación y componentes compartidos
+Lcom/genericdoc/app/ui/theme/ThemeKt;
+Lcom/genericdoc/app/ui/theme/ColorKt;
+Lcom/genericdoc/app/ui/theme/TypeKt;
+Lcom/genericdoc/app/ui/navigation/GenericDocNavHostKt;
+Lcom/genericdoc/app/ui/navigation/routes/LibraryRoutesKt;
+Lcom/genericdoc/app/ui/navigation/routes/ScanRoutesKt;
+Lcom/genericdoc/app/ui/navigation/routes/SettingsRoutesKt;
+Lcom/genericdoc/app/ui/navigation/routes/ToolsRoutesKt;
+Lcom/genericdoc/app/ui/navigation/routes/ViewerRoutesKt;
+Lcom/genericdoc/app/ui/components/SharedComponentsKt;
+Lcom/genericdoc/app/ui/components/ContextualTipBannerKt;
+
+# ViewModels principales y coordinadores de arranque
+Lcom/genericdoc/app/ui/scan/ScanViewModel;
+Lcom/genericdoc/app/ui/scan/ScanModelsKt;
+Lcom/genericdoc/app/ui/scan/ScanSettingsCoordinator;
+Lcom/genericdoc/app/ui/scan/DraftBatchCoordinator;
+Lcom/genericdoc/app/ui/scan/LibraryCoordinator;
+Lcom/genericdoc/app/pdftools/PdfToolsViewModel;
+Lcom/genericdoc/app/pdftools/PdfToolsModelsKt;
+
+# Persistencia local y preferencias leídas al iniciar
+Lcom/genericdoc/app/data/local/AppDatabase;
+Lcom/genericdoc/app/data/local/AppDatabase_Impl;
+Lcom/genericdoc/app/data/local/DocumentDao;
+Lcom/genericdoc/app/data/local/DocumentDao_Impl;
+Lcom/genericdoc/app/data/local/DocumentEntity;
+Lcom/genericdoc/app/data/local/PageEntity;
+Lcom/genericdoc/app/data/local/DocumentRepository;
+Lcom/genericdoc/app/data/local/DraftBatchStore;
+Lcom/genericdoc/app/data/local/SearchNormalizer;
+Lcom/genericdoc/app/data/prefs/SettingsRepository;
+
+# Pantalla de biblioteca (pantalla inicial)
+Lcom/genericdoc/app/ui/library/LibraryScreenKt;
+Lcom/genericdoc/app/ui/library/LibraryComponentsKt;
+Lcom/genericdoc/app/ui/library/LibraryDocumentCardKt;
+Lcom/genericdoc/app/ui/library/ThumbnailCache;
+
+# Cámara y detección en vivo
+Lcom/genericdoc/app/ui/scan/CameraScreenKt;
+Lcom/genericdoc/app/ui/scan/CameraOverlaysKt;
+Lcom/genericdoc/app/ui/scan/CaptureCoordinator;
+Lcom/genericdoc/app/vision/VisionEngine;
+Lcom/genericdoc/app/vision/VisionOpenCvOps;
+Lcom/genericdoc/app/vision/VisionAnalyzerLogic;
+Lcom/genericdoc/app/vision/CaptureConfig;

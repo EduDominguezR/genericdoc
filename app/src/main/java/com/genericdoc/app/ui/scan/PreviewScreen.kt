@@ -359,7 +359,12 @@ private fun PreviewPageActionsRow(
         ) {
             Icon(Icons.Rounded.Crop, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.action_adjust_page), maxLines = 1)
+            Text(
+                text = stringResource(R.string.action_adjust_page),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
         }
         IconButton(
             onClick = onRequestDelete,
@@ -503,7 +508,12 @@ private fun PreviewControlsSheet(
                 ) {
                     Icon(Icons.Rounded.AddAPhoto, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text(stringResource(R.string.action_scan_more), maxLines = 1)
+                    Text(
+                        text = stringResource(R.string.action_scan_more),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
                 }
                 OutlinedButton(
                     onClick = onImportGallery,
@@ -514,7 +524,12 @@ private fun PreviewControlsSheet(
                 ) {
                     Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text(stringResource(R.string.action_import_gallery), maxLines = 1)
+                    Text(
+                        text = stringResource(R.string.action_import_gallery),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
 

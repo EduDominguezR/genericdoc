@@ -13,6 +13,7 @@ import com.genericdoc.app.export.ExportSizeEstimator
 import com.genericdoc.app.export.PdfPageInput
 import com.genericdoc.app.export.PdfPageSize
 import com.genericdoc.app.export.defaultDocumentName
+import com.genericdoc.app.logging.AppLog
 import com.genericdoc.app.ocr.OcrBatchSession
 import com.genericdoc.app.ocr.OcrEngine
 import com.genericdoc.app.ocr.OcrPageResult
@@ -100,6 +101,7 @@ internal class BatchExportCoordinator(
                 uiState.update { it.copy(save = it.save.copy(estimatedSizeLabel = "~$label", isEstimatingSize = false)) }
             } catch (t: Throwable) {
                 Log.e(TAG, "Error calculando tamaño estimado", t)
+                AppLog.error("export", "Error calculando tamaño estimado", t)
                 uiState.update {
                     it.copy(
                         save = it.save.copy(
@@ -221,11 +223,12 @@ internal class BatchExportCoordinator(
                 withContext(Dispatchers.Main) { onComplete() }
             } catch (t: Throwable) {
                 Log.e(TAG, "Error preparando imágenes escaneadas para PDF", t)
+                AppLog.error("export", "Error preparando imágenes para PDF", t)
                 runCatching { outDir.deleteRecursively() }
                 uiState.update {
                     it.copy(
                         isProcessingPage = false,
-                        uiErrorMessage = t.localizedMessage ?: app.getString(R.string.vm_export_failed)
+                        uiErrorMessage = AppLog.friendlyMessage(app, t)
                     )
                 }
             }
@@ -334,6 +337,7 @@ internal class BatchExportCoordinator(
             Result.success(updatedPages to "$savedPath ($engineLabel)")
         } catch (t: Throwable) {
             Log.e(TAG, "Error exportando documento", t)
+            AppLog.error("export", "Error exportando documento", t)
             runCatching { docDir.deleteRecursively() }
             Result.failure(t)
         } finally {

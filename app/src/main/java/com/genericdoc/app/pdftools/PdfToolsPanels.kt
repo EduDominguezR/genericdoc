@@ -60,6 +60,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected as semanticsSelected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.genericdoc.app.R
@@ -441,7 +444,8 @@ private fun PageThumbnailSelectorRow(
                     .size(width = 76.dp, height = 104.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .border(width = if (isSel) 3.dp else 1.dp, color = if (isSel) IndigoPrimary else MaterialTheme.colorScheme.outline, shape = RoundedCornerShape(12.dp))
-                    .clickable { onToggle(idx) }
+                    .clickable(role = androidx.compose.ui.semantics.Role.Checkbox) { onToggle(idx) }
+                    .semantics { semanticsSelected = isSel }
             ) {
                 if (!bmp.isRecycled) {
                     Image(bitmap = bmp.asImageBitmap(), contentDescription = stringResource(R.string.pdf_tools_page_cd, idx + 1), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -480,9 +484,11 @@ private fun SignatureDrawBox(
         ) {
             val wPx = with(LocalDensity.current) { maxWidth.toPx() }.coerceAtLeast(1f)
             val hPx = with(LocalDensity.current) { maxHeight.toPx() }.coerceAtLeast(1f)
+            val sigPadCd = stringResource(R.string.pdf_tools_draw_signature)
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
+                    .semantics { contentDescription = sigPadCd }
                     .pointerInput(wPx, hPx) {
                         detectDragGestures(
                             onDragStart = { start -> activePts = listOf(NormalizedPoint((start.x / wPx).coerceIn(0f, 1f), (start.y / hPx).coerceIn(0f, 1f))) },

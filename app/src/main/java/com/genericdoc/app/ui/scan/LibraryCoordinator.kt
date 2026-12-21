@@ -3,6 +3,7 @@ package com.genericdoc.app.ui.scan
 import android.app.Application
 import android.util.Log
 import com.genericdoc.app.R
+import com.genericdoc.app.logging.AppLog
 import com.genericdoc.app.data.local.DocumentListItem
 import com.genericdoc.app.data.local.DocumentRepository
 import com.genericdoc.app.data.local.DocumentSharePure
@@ -159,6 +160,7 @@ internal class LibraryCoordinator(
                 }
             } catch (t: Throwable) {
                 Log.e(TAG, "Error compartiendo documentos", t)
+                AppLog.error("repository", "Error compartiendo documentos", t)
                 uiState.update {
                     it.copy(library = it.library.copy(statusMessage = app.getString(R.string.vm_share_failed)))
                 }

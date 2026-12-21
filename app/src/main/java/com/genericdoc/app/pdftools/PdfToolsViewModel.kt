@@ -11,6 +11,7 @@ import com.genericdoc.app.data.local.AppDatabase
 import com.genericdoc.app.data.local.DocumentListItem
 import com.genericdoc.app.data.local.DocumentRepository
 import com.genericdoc.app.export.DocumentExporter
+import com.genericdoc.app.logging.AppLog
 import com.genericdoc.app.vision.PdfCompression
 import com.genericdoc.app.vision.SignatureStroke
 import kotlinx.coroutines.CancellationException
@@ -72,7 +73,7 @@ class PdfToolsViewModel(application: Application) : AndroidViewModel(application
         uri.path?.contains("/$PDFTOOLS_INPUTS_SUBDIR/") == true
 
     fun clearResultAndError() {
-        _uiState.update { it.copy(errorMessage = null, result = null, progressMessage = "") }
+        _uiState.update { it.copy(errorMessage = null, errorDetails = null, result = null, progressMessage = "") }
     }
 
     fun loadExternalPdfUri(uri: Uri) {
@@ -81,7 +82,7 @@ class PdfToolsViewModel(application: Application) : AndroidViewModel(application
 
     fun loadSingleUri(uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
-            _uiState.update { it.copy(isLoadingInput = true, errorMessage = null, result = null) }
+            _uiState.update { it.copy(isLoadingInput = true, errorMessage = null, errorDetails = null, result = null) }
             try {
                 val context = getApplication<Application>()
                 val name = PdfToolsRunner.resolveDisplayName(context, uri)
@@ -99,11 +100,13 @@ class PdfToolsViewModel(application: Application) : AndroidViewModel(application
                 }
             } catch (t: Throwable) {
                 Log.e(TAG, "Error abriendo PDF", t)
-                val detail = t.localizedMessage ?: t.javaClass.simpleName
+                AppLog.error("pdf_tools", "Error abriendo PDF externo", t)
+                val context = getApplication<Application>()
                 _uiState.update {
                     it.copy(
                         isLoadingInput = false,
-                        errorMessage = getApplication<Application>().getString(R.string.vm_error_open_pdf, detail)
+                        errorMessage = AppLog.friendlyMessage(context, t),
+                        errorDetails = AppLog.formatTechnicalDetail(t)
                     )
                 }
             }
@@ -112,7 +115,7 @@ class PdfToolsViewModel(application: Application) : AndroidViewModel(application
 
     fun loadLibraryDocument(doc: DocumentListItem) {
         viewModelScope.launch(Dispatchers.IO) {
-            _uiState.update { it.copy(isLoadingInput = true, errorMessage = null, result = null) }
+            _uiState.update { it.copy(isLoadingInput = true, errorMessage = null, errorDetails = null, result = null) }
             val context = getApplication<Application>()
             var tempFile: File? = null
             try {
@@ -146,11 +149,12 @@ class PdfToolsViewModel(application: Application) : AndroidViewModel(application
             } catch (t: Throwable) {
                 runCatching { tempFile?.delete() }
                 Log.e(TAG, "Error cargando documento de biblioteca", t)
-                val detail = t.localizedMessage ?: t.javaClass.simpleName
+                AppLog.error("pdf_tools", "Error cargando documento de biblioteca", t)
                 _uiState.update {
                     it.copy(
                         isLoadingInput = false,
-                        errorMessage = context.getString(R.string.vm_error_load_doc, detail)
+                        errorMessage = AppLog.friendlyMessage(context, t),
+                        errorDetails = AppLog.formatTechnicalDetail(t)
                     )
                 }
             }
@@ -160,7 +164,7 @@ class PdfToolsViewModel(application: Application) : AndroidViewModel(application
     fun addMergeUris(uris: List<Uri>) {
         if (uris.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
-            _uiState.update { it.copy(isLoadingInput = true, errorMessage = null, result = null) }
+            _uiState.update { it.copy(isLoadingInput = true, errorMessage = null, errorDetails = null, result = null) }
             try {
                 val context = getApplication<Application>()
                 val loaded = uris.map { uri ->
@@ -172,11 +176,13 @@ class PdfToolsViewModel(application: Application) : AndroidViewModel(application
                 }
             } catch (t: Throwable) {
                 Log.e(TAG, "Error cargando múltiples PDF", t)
-                val detail = t.localizedMessage ?: t.javaClass.simpleName
+                AppLog.error("pdf_tools", "Error cargando múltiples PDF", t)
+                val context = getApplication<Application>()
                 _uiState.update {
                     it.copy(
                         isLoadingInput = false,
-                        errorMessage = getApplication<Application>().getString(R.string.vm_error_load_multi_pdf, detail)
+                        errorMessage = AppLog.friendlyMessage(context, t),
+                        errorDetails = AppLog.formatTechnicalDetail(t)
                     )
                 }
             }
@@ -311,6 +317,7 @@ class PdfToolsViewModel(application: Application) : AndroidViewModel(application
                     isProcessing = true,
                     progressMessage = context.getString(R.string.vm_op_starting),
                     errorMessage = null,
+                    errorDetails = null,
                     result = null
                 )
             }
@@ -334,16 +341,19 @@ class PdfToolsViewModel(application: Application) : AndroidViewModel(application
                     it.copy(
                         isProcessing = false,
                         progressMessage = "",
-                        errorMessage = context.getString(R.string.vm_op_cancelled)
+                        errorMessage = context.getString(R.string.vm_op_cancelled),
+                        errorDetails = null
                     )
                 }
             } catch (t: Throwable) {
                 Log.e(TAG, "Error ejecutando herramienta $tool", t)
+                AppLog.error("pdf_tools", "Error ejecutando herramienta ${tool.name}", t)
                 _uiState.update {
                     it.copy(
                         isProcessing = false,
                         progressMessage = "",
-                        errorMessage = t.localizedMessage ?: context.getString(R.string.vm_err_generic_op, t.javaClass.simpleName)
+                        errorMessage = AppLog.friendlyMessage(context, t),
+                        errorDetails = AppLog.formatTechnicalDetail(t)
                     )
                 }
             }

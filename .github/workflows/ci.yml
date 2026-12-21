@@ -10,9 +10,9 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
@@ -20,9 +20,21 @@ jobs:
       - name: Aceptar licencias del SDK de Android
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       - name: Ejecutar pruebas unitarias
         run: |
           chmod +x gradlew
           ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: Ejecutar Android Lint
+        run: ./gradlew :app:lintDebug --no-daemon
+
+      - name: Subir informe de Android Lint si falla
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: lint-report-debug
+          path: app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+          retention-days: 7

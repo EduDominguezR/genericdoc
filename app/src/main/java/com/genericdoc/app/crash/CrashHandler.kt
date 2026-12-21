@@ -2,6 +2,7 @@ package com.genericdoc.app.crash
 
 import android.content.Context
 import android.util.Log
+import com.genericdoc.app.logging.AppLog
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -31,6 +32,7 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
             if (dir != null) {
                 writeCrashReport(dir, thread.name, throwable)
             }
+            AppLog.fatal("crash", "Excepción no controlada en hilo ${thread.name}", throwable)
             Log.e(TAG, "Error fatal capturado en hilo ${thread.name}", throwable)
         } catch (_: Throwable) {
             // Avoid recursive exception inside handler

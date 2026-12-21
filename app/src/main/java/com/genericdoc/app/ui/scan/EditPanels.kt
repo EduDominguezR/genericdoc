@@ -58,6 +58,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.genericdoc.app.R
 import com.genericdoc.app.ui.components.CenteredRow
@@ -263,9 +265,11 @@ private fun SignaturePadCanvas(
     ) {
         val wPx = with(LocalDensity.current) { maxWidth.toPx() }.coerceAtLeast(1f)
         val hPx = with(LocalDensity.current) { maxHeight.toPx() }.coerceAtLeast(1f)
+        val sigPadCd = stringResource(R.string.edit_signature_prompt)
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
+                .semantics { contentDescription = sigPadCd }
                 .testTag("signature_canvas")
                 .pointerInput(wPx, hPx) {
                     detectDragGestures(

@@ -13,3 +13,10 @@ Fecha: 2026-12-18
 - **Visor y edición de documentos guardados:** lectura interna, agregar páginas (escaneo, galería u otro PDF con selección de rangos), borrar, reordenar, duplicar y rotar páginas sin sobrescribir hasta guardar.
 - **Actualizaciones manuales con detección de red:** GenericDoc funciona sin conexión. Solo usa Internet, cuando tú lo pides desde *Ajustes → Acerca de y actualizaciones*, para buscar e instalar actualizaciones desde GitHub Releases (con aviso previo en datos móviles, cancelación limpia si se pierde la red y verificación de SHA-256, paquete, firma y `versionCode` superior).
 - **Sin modos ni servidores externos:** se eliminaron el selector Offline/Online y «Mejorar en línea»; toda la mejora de imagen se realiza localmente en el teléfono.
+- **Mantenimiento, calidad y diagnóstico local:**
+  - Registro local rotativo de errores (`AppLog`, máx. 200 KB y 30 eventos, con saneamiento de rutas, URIs y nombres de archivo), tarjeta **Informe de errores** en Ajustes (copiar, compartir y borrar) y mensajes amigables con botón **Copiar detalles** en herramientas PDF.
+  - Corrección del acceso a PDFs de la biblioteca desde todas las herramientas PDF (`pdftools_inputs` en `file_paths.xml` y limpieza automática de caché temporal).
+  - Mejoras de accesibilidad: semántica de selección en miniaturas/tarjetas, etiquetas no duplicadas, descripciones para áreas de firma y adaptación de botones a escala de fuente del 200 %.
+  - Reglas R8 más estrictas para OpenCV, PdfBox, Room, DataStore y CameraX (con las reglas amplias originales comentadas como respaldo), perfil base inicial (`baseline-prof.txt` + `profileinstaller`) para arranque más rápido y flujo manual para compilar OpenCV reducido (`core,imgproc`, documentado en `docs/OPENCV_SLIM.md`).
+  - Workflows de GitHub Actions actualizados a versiones mayores estables, `lintDebug` integrado en CI/Release y Dependabot semanal para Gradle y Actions.
+

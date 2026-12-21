@@ -60,10 +60,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.genericdoc.app.R
@@ -235,7 +238,7 @@ private fun PdfToolWorkspaceContent(
         if (state.isProcessing) {
             PdfProcessingProgressCard(progressMessage = state.progressMessage, onCancel = onCancelProcessing)
         }
-        state.errorMessage?.let { PdfToolErrorCard(message = it) }
+        state.errorMessage?.let { PdfToolErrorCard(message = it, details = state.errorDetails) }
         state.result?.let { PdfToolResultCard(result = it, onShareOutputs = onShareOutputs) }
 
         val readyToRun = if (selectedTool.isMultiFile) state.mergePdfs.size >= 2 else state.primaryPdf != null
@@ -330,17 +333,41 @@ private fun PdfProcessingProgressCard(
 }
 
 @Composable
-private fun PdfToolErrorCard(message: String) {
+private fun PdfToolErrorCard(message: String, details: String? = null) {
+    val clipboard = LocalClipboardManager.current
+    var copied by remember(details) { mutableStateOf(false) }
+
     SurfaceCard(
         cornerRadius = 16.dp,
         containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
     ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.padding(14.dp)
-        )
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error
+            )
+            if (!details.isNullOrBlank()) {
+                OutlinedButton(
+                    onClick = {
+                        clipboard.setText(AnnotatedString(details))
+                        copied = true
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("pdf_tools_copy_error_details_button")
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (copied) R.string.error_details_copied else R.string.action_copy_details
+                        )
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -397,7 +424,7 @@ private fun PdfToolCard(
         ) {
             GradientIconBadge(
                 icon = toolIcon(tool),
-                contentDescription = toolTitle,
+                contentDescription = null,
                 size = 44.dp,
                 iconSize = 22.dp
             )

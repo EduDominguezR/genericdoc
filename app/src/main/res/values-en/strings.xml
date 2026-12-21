@@ -489,4 +489,23 @@
     <string name="update_error_settings_unavailable">Could not open app installation settings.</string>
     <string name="settings_about_title">About &amp; Updates</string>
     <string name="settings_version_label_format">Version %1$s (%2$d)</string>
+    <string name="settings_error_report_title">Error report</string>
+    <string name="settings_error_report_desc">Logs are stored only on your phone and are never sent automatically. They never include your document contents, titles, or file names.</string>
+    <string name="settings_error_report_empty">No errors recorded.</string>
+    <string name="settings_error_report_copy">Copy report</string>
+    <string name="settings_error_report_share">Share</string>
+    <string name="settings_error_report_clear">Clear logs</string>
+    <string name="settings_error_report_copied">Report copied to clipboard.</string>
+    <string name="settings_error_report_cleared">Logs cleared.</string>
+    <string name="settings_error_report_share_title">Share error report</string>
+    <string name="action_copy_details">Copy details</string>
+    <string name="error_details_copied">Details copied to clipboard.</string>
+    <string name="error_friendly_open_file">Could not open the selected file. Please try again.</string>
+    <string name="error_friendly_permission">Permission denied to access the selected file.</string>
+    <string name="error_friendly_file_not_found">The file is no longer available or was moved.</string>
+    <string name="error_friendly_out_of_memory">Not enough memory to process this document. Try fewer pages or balanced quality.</string>
+    <string name="error_friendly_io">A problem occurred while reading or saving the file.</string>
+    <string name="error_friendly_generic">Could not complete the operation.</string>
+    <string name="cd_decorative_icon" translatable="false" />
+    <string name="settings_option_selected_cd">%1$s selected</string>
 </resources>

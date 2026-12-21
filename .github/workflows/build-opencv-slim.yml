@@ -1,0 +1,158 @@
+name: Build OpenCV Slim (AAR)
+
+on:
+  workflow_dispatch:
+    inputs:
+      opencv_version:
+        description: "Versión de OpenCV a compilar (debe coincidir con gradle/libs.versions.toml)"
+        required: false
+        default: "4.14.0"
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  OPENCV_VERSION: ${{ inputs.opencv_version || '4.14.0' }}
+  ANDROID_NDK_VERSION: "27.2.12479018"
+  ANDROID_CMAKE_VERSION: "3.22.1"
+
+jobs:
+  build-opencv-slim:
+    name: Build OpenCV AAR (core,imgproc · arm64-v8a + armeabi-v7a)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Accept preinstalled Android SDK licenses & install NDK/CMake
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "ndk;${ANDROID_NDK_VERSION}" "cmake;${ANDROID_CMAKE_VERSION}" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ant \
+            cmake \
+            git \
+            ninja-build \
+            python3 \
+            unzip \
+            zip
+
+      - name: Clone OpenCV ${{ env.OPENCV_VERSION }}
+        run: |
+          git clone --depth 1 --branch "${OPENCV_VERSION}" https://github.com/opencv/opencv.git "$RUNNER_TEMP/opencv"
+
+      - name: Build slim OpenCV Android libraries (core,imgproc)
+        run: |
+          set -euo pipefail
+          OUT_ROOT="$RUNNER_TEMP/opencv-slim-out"
+          mkdir -p "$OUT_ROOT"
+          NDK_DIR="$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}"
+          CMAKE_BIN="$ANDROID_HOME/cmake/${ANDROID_CMAKE_VERSION}/bin/cmake"
+          NINJA_BIN="$ANDROID_HOME/cmake/${ANDROID_CMAKE_VERSION}/bin/ninja"
+
+          for ABI in arm64-v8a armeabi-v7a; do
+            BUILD_DIR="$RUNNER_TEMP/build-${ABI}"
+            "$CMAKE_BIN" -G Ninja \
+              -S "$RUNNER_TEMP/opencv" \
+              -B "$BUILD_DIR" \
+              -DCMAKE_MAKE_PROGRAM="$NINJA_BIN" \
+              -DCMAKE_TOOLCHAIN_FILE="$NDK_DIR/build/cmake/android.toolchain.cmake" \
+              -DANDROID_ABI="$ABI" \
+              -DANDROID_PLATFORM=android-24 \
+              -DANDROID_STL=c++_shared \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DBUILD_LIST=core,imgproc,java \
+              -DBUILD_SHARED_LIBS=ON \
+              -DBUILD_ANDROID_PROJECTS=OFF \
+              -DBUILD_ANDROID_EXAMPLES=OFF \
+              -DBUILD_TESTS=OFF \
+              -DBUILD_PERF_TESTS=OFF \
+              -DBUILD_EXAMPLES=OFF \
+              -DBUILD_DOCS=OFF \
+              -DBUILD_JAVA=ON \
+              -DENABLE_CCACHE=OFF \
+              -DWITH_IPP=OFF \
+              -DWITH_OPENCL=OFF \
+              -DWITH_CAROTENE=OFF \
+              -DWITH_KLEIDICV=OFF \
+              -DWITH_TBB=OFF \
+              -DWITH_EIGEN=OFF \
+              -DWITH_JPEG=OFF \
+              -DWITH_PNG=OFF \
+              -DWITH_TIFF=OFF \
+              -DWITH_WEBP=OFF \
+              -DWITH_JASPER=OFF \
+              -DWITH_OPENJPEG=OFF \
+              -DWITH_OPENEXR=OFF \
+              -DWITH_PROTOBUF=OFF \
+              -DWITH_FFMPEG=OFF \
+              -DWITH_V4L=OFF \
+              -DWITH_GSTREAMER=OFF \
+              -DCMAKE_INSTALL_PREFIX="$OUT_ROOT/install-${ABI}"
+
+            "$CMAKE_BIN" --build "$BUILD_DIR" --target install -j"$(nproc)"
+          done
+
+      - name: Package OpenCV slim AAR & ZIP with SHA-256
+        run: |
+          set -euo pipefail
+          OUT_ROOT="$RUNNER_TEMP/opencv-slim-out"
+          PKG_DIR="$RUNNER_TEMP/opencv-aar"
+          ART_DIR="$RUNNER_TEMP/artifacts"
+          rm -rf "$PKG_DIR" "$ART_DIR"
+          mkdir -p "$PKG_DIR/jni/arm64-v8a" "$PKG_DIR/jni/armeabi-v7a" "$PKG_DIR/classes" "$ART_DIR"
+
+          # Copy native libraries (.so) for arm64-v8a and armeabi-v7a only
+          for ABI in arm64-v8a armeabi-v7a; do
+            find "$OUT_ROOT/install-${ABI}/sdk/native/libs/${ABI}" -name "*.so" -exec cp {} "$PKG_DIR/jni/${ABI}/" \;
+          done
+
+          # Compile OpenCV Java wrappers (org.opencv.android, core, imgproc)
+          JAVA_SRC="$OUT_ROOT/install-arm64-v8a/sdk/java/src"
+          ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+          find "$JAVA_SRC" -name "*.java" > "$RUNNER_TEMP/opencv_java_sources.txt"
+          javac -source 11 -target 11 -cp "$ANDROID_JAR" -d "$PKG_DIR/classes" @"$RUNNER_TEMP/opencv_java_sources.txt"
+          jar cf "$PKG_DIR/classes.jar" -C "$PKG_DIR/classes" .
+
+          cat > "$PKG_DIR/AndroidManifest.xml" <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="org.opencv" />
+          EOF
+
+          # Create AAR
+          (cd "$PKG_DIR" && zip -r "$ART_DIR/opencv-slim.aar" AndroidManifest.xml classes.jar jni/)
+          # Create convenience ZIP containing the AAR and native lib inventory
+          (cd "$ART_DIR" && zip -r "opencv-slim-${OPENCV_VERSION}.zip" opencv-slim.aar)
+          (cd "$ART_DIR" && sha256sum opencv-slim.aar "opencv-slim-${OPENCV_VERSION}.zip" > SHA256SUMS.txt)
+
+          echo "=== Artefactos generados ==="
+          ls -lh "$ART_DIR"
+          echo "=== Contenido jni/ en opencv-slim.aar ==="
+          unzip -l "$ART_DIR/opencv-slim.aar" | grep "jni/"
+          echo "=== SHA256SUMS.txt ==="
+          cat "$ART_DIR/SHA256SUMS.txt"
+
+      - name: Upload OpenCV slim artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: opencv-slim-${{ env.OPENCV_VERSION }}
+          path: |
+            ${{ runner.temp }}/artifacts/opencv-slim.aar
+            ${{ runner.temp }}/artifacts/opencv-slim-${{ env.OPENCV_VERSION }}.zip
+            ${{ runner.temp }}/artifacts/SHA256SUMS.txt
+          retention-days: 14

@@ -90,6 +90,11 @@ android {
     buildConfig = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
+  lint {
+    abortOnError = true
+    warningsAsErrors = false
+    htmlReport = true
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
@@ -147,11 +152,17 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.androidx.navigation.compose)
+  implementation(libs.androidx.profileinstaller)
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
-  implementation(libs.opencv)
+  val slimOpenCvAar = file("libs/opencv-slim.aar")
+  if (slimOpenCvAar.exists()) {
+    implementation(files(slimOpenCvAar))
+  } else {
+    implementation(libs.opencv)
+  }
   implementation(libs.pdfbox.android)
   implementation(libs.tesseract4android)
   implementation(libs.zxing.core)

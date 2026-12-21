@@ -3,6 +3,7 @@ package com.genericdoc.app.ocr
 import android.content.Context
 import android.graphics.Bitmap
 import com.genericdoc.app.R
+import com.genericdoc.app.logging.AppLog
 import com.genericdoc.app.vision.BitmapLifecycle
 import com.genericdoc.app.vision.CaptureResolutionHelper
 import com.googlecode.tesseract.android.TessBaseAPI
@@ -133,6 +134,7 @@ class OcrBatchSession internal constructor(
                 }
             } catch (t: Throwable) {
                 TessdataManager.safeLogE(OcrEngine.TAG, "Error inicializando Tesseract OCR", t)
+                AppLog.error("ocr", "Error inicializando Tesseract", t)
                 initFailureResult = OcrPageResult(
                     fullText = "",
                     words = emptyList(),
@@ -207,6 +209,7 @@ class OcrBatchSession internal constructor(
             )
         } catch (t: Throwable) {
             TessdataManager.safeLogE(OcrEngine.TAG, "Error ejecutando Tesseract OCR", t)
+            AppLog.error("ocr", "Error ejecutando Tesseract OCR", t)
             OcrPageResult(
                 fullText = "",
                 words = emptyList(),
@@ -340,6 +343,7 @@ object OcrEngine {
             )
         } catch (t: Throwable) {
             TessdataManager.safeLogE(TAG, "Fallo verificando Tesseract init()", t)
+            AppLog.error("ocr", "Fallo verificando Tesseract init()", t)
             val detail = t.localizedMessage ?: t.javaClass.simpleName
             TesseractHealthStatus(
                 dataPath = dataPath,

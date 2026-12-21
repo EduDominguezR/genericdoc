@@ -489,4 +489,23 @@
     <string name="update_error_settings_unavailable">No se pudo abrir los ajustes de instalación de aplicaciones.</string>
     <string name="settings_about_title">Acerca de y actualizaciones</string>
     <string name="settings_version_label_format">Versión %1$s (%2$d)</string>
+    <string name="settings_error_report_title">Informe de errores</string>
+    <string name="settings_error_report_desc">Los registros se guardan solo en tu teléfono y nunca se envían automáticamente. No incluyen contenido, títulos ni nombres de tus documentos.</string>
+    <string name="settings_error_report_empty">No hay errores registrados.</string>
+    <string name="settings_error_report_copy">Copiar informe</string>
+    <string name="settings_error_report_share">Compartir</string>
+    <string name="settings_error_report_clear">Borrar registros</string>
+    <string name="settings_error_report_copied">Informe copiado al portapapeles.</string>
+    <string name="settings_error_report_cleared">Registros borrados.</string>
+    <string name="settings_error_report_share_title">Compartir informe de errores</string>
+    <string name="action_copy_details">Copiar detalles</string>
+    <string name="error_details_copied">Detalles copiados al portapapeles.</string>
+    <string name="error_friendly_open_file">No se pudo abrir el archivo seleccionado. Inténtalo de nuevo.</string>
+    <string name="error_friendly_permission">No hay permiso para acceder al archivo seleccionado.</string>
+    <string name="error_friendly_file_not_found">El archivo ya no está disponible o fue movido.</string>
+    <string name="error_friendly_out_of_memory">Memoria insuficiente para procesar este documento. Prueba con menos páginas o calidad equilibrada.</string>
+    <string name="error_friendly_io">Ocurrió un problema al leer o guardar el archivo.</string>
+    <string name="error_friendly_generic">No se pudo completar la operación.</string>
+    <string name="cd_decorative_icon" translatable="false" />
+    <string name="settings_option_selected_cd">%1$s seleccionado</string>
 </resources>

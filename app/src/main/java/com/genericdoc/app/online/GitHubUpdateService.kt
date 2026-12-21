@@ -2,6 +2,7 @@ package com.genericdoc.app.online
 
 import android.content.Context
 import com.genericdoc.app.R
+import com.genericdoc.app.logging.AppLog
 import com.genericdoc.app.net.BlockedUpdaterUrlException
 import com.genericdoc.app.net.NetworkGate
 import com.genericdoc.app.net.NetworkState
@@ -81,6 +82,7 @@ class GitHubUpdateService(
                 isRateLimited = true
             )
         } catch (t: Throwable) {
+            AppLog.error("updates", "Error comprobando actualizaciones", t)
             UpdateCheckOutcome.Failed(reason = mapFailureReason(t))
         } finally {
             activeRequests.updateAndGet { (it - 1).coerceAtLeast(0) }
@@ -206,6 +208,7 @@ class GitHubUpdateService(
             )
         } catch (t: Throwable) {
             runCatching { partFile.delete() }
+            AppLog.error("updates", "Error descargando actualización", t)
             UpdateDownloadOutcome.Failed(reason = mapFailureReason(t))
         } finally {
             runCatching { conn?.disconnect() }

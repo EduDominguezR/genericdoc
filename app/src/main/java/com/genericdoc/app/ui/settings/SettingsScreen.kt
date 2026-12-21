@@ -1,5 +1,6 @@
 package com.genericdoc.app.ui.settings
 
+import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -10,6 +11,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,14 +29,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Camera
 import androidx.compose.material.icons.rounded.Compress
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Tune
@@ -54,14 +61,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.genericdoc.app.BuildConfig
 import com.genericdoc.app.R
+import com.genericdoc.app.logging.AppLog
 import com.genericdoc.app.export.ExportFormat
 import com.genericdoc.app.export.PdfPageSize
 import com.genericdoc.app.export.QrMatrixEncoder
@@ -144,6 +155,7 @@ fun SettingsScreen(
                 onCheckUpdatesNow = onCheckUpdatesNow,
                 onCancelUpdateCheck = onCancelUpdateCheck
             )
+            ErrorReportCard()
             PrivacyLocalPill()
         }
     }
@@ -407,6 +419,109 @@ private fun AboutVersionCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.testTag("settings_updates_status")
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ErrorReportCard() {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val copiedMsg = stringResource(R.string.settings_error_report_copied)
+    val emptyMsg = stringResource(R.string.settings_error_report_empty)
+    val shareTitle = stringResource(R.string.settings_error_report_share_title)
+    val clearedMsg = stringResource(R.string.settings_error_report_cleared)
+    var hasLogs by remember { mutableStateOf(AppLog.hasLogs(context.filesDir)) }
+    var feedbackMessage by remember { mutableStateOf<String?>(null) }
+
+    SettingsCardContainer(spacingDp = 10) {
+        SettingsRowHeader(
+            icon = Icons.Rounded.BugReport,
+            title = stringResource(R.string.settings_error_report_title),
+            value = ""
+        )
+        Text(
+            text = stringResource(R.string.settings_error_report_desc),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (!hasLogs) {
+            Text(
+                text = emptyMsg,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_error_report_empty")
+            )
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = {
+                    val report = AppLog.readReport(context.filesDir)
+                    if (report.isNotBlank()) {
+                        clipboard.setText(AnnotatedString(report))
+                        feedbackMessage = copiedMsg
+                    } else {
+                        feedbackMessage = emptyMsg
+                    }
+                },
+                enabled = hasLogs,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("settings_error_report_copy_button")
+            ) {
+                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.settings_error_report_copy))
+            }
+            OutlinedButton(
+                onClick = {
+                    val report = AppLog.readReport(context.filesDir)
+                    if (report.isNotBlank()) {
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, report)
+                        }
+                        val chooser = Intent.createChooser(sendIntent, shareTitle)
+                        runCatching { context.startActivity(chooser) }
+                    }
+                },
+                enabled = hasLogs,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("settings_error_report_share_button")
+            ) {
+                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.settings_error_report_share))
+            }
+        }
+        OutlinedButton(
+            onClick = {
+                AppLog.clearLogs(context.filesDir)
+                hasLogs = false
+                feedbackMessage = clearedMsg
+            },
+            enabled = hasLogs,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("settings_error_report_clear_button")
+        ) {
+            Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.settings_error_report_clear))
+        }
+        feedbackMessage?.let { msg ->
+            Text(
+                text = msg,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary
             )
         }
     }

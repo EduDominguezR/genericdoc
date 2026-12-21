@@ -2,4 +2,5 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="shared_exports" path="exports/" />
     <cache-path name="update_apks" path="updates/" />
+    <cache-path name="pdftools_inputs" path="pdftools_inputs/" />
 </paths>

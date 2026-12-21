@@ -97,7 +97,10 @@ fun PdfToolsScreen(
         when (resolvePdfToolsBackAction(showLibraryPicker = showLibraryPicker, state = state)) {
             PdfToolsBackAction.CLOSE_LIBRARY_PICKER -> showLibraryPicker = false
             PdfToolsBackAction.RETURN_TO_CATALOG -> toolsViewModel.selectTool(null)
-            PdfToolsBackAction.POP_BACK -> onBack()
+            PdfToolsBackAction.POP_BACK -> {
+                toolsViewModel.onExitPdfTools()
+                onBack()
+            }
         }
     }
 

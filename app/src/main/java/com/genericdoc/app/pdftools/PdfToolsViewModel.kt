@@ -36,7 +36,40 @@ class PdfToolsViewModel(application: Application) : AndroidViewModel(application
 
     fun selectTool(tool: PdfToolType?, openedDirectly: Boolean = false) {
         _uiState.update { it.withSelectedTool(tool, openedDirectly) }
+        if (tool == null || openedDirectly) {
+            cleanupUnusedInputCache()
+        }
     }
+
+    fun onExitPdfTools() {
+        val context = getApplication<Application>()
+        _uiState.update { state ->
+            state.copy(
+                primaryPdf = state.primaryPdf?.takeUnless { isInputCacheUri(it.uri) },
+                mergePdfs = state.mergePdfs.filterNot { isInputCacheUri(it.uri) }
+            )
+        }
+        cleanupInputCache(context.cacheDir)
+    }
+
+    override fun onCleared() {
+        cleanupInputCache(getApplication<Application>().cacheDir)
+        super.onCleared()
+    }
+
+    private fun cleanupUnusedInputCache() {
+        val state = _uiState.value
+        val activeNames = buildSet {
+            state.primaryPdf?.uri?.lastPathSegment?.let(::add)
+            state.mergePdfs.forEach { info ->
+                info.uri.lastPathSegment?.let(::add)
+            }
+        }
+        cleanupInputCache(getApplication<Application>().cacheDir, keepFileNames = activeNames)
+    }
+
+    private fun isInputCacheUri(uri: Uri): Boolean =
+        uri.path?.contains("/$PDFTOOLS_INPUTS_SUBDIR/") == true
 
     fun clearResultAndError() {
         _uiState.update { it.copy(errorMessage = null, result = null, progressMessage = "") }
@@ -81,10 +114,12 @@ class PdfToolsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(isLoadingInput = true, errorMessage = null, result = null) }
             val context = getApplication<Application>()
+            var tempFile: File? = null
             try {
-                val tmpDir = File(context.cacheDir, "pdftools_inputs").apply { mkdirs() }
+                val tmpDir = inputsCacheDir(context.cacheDir).apply { mkdirs() }
                 val safe = DocumentExporter.sanitizeFileName(doc.title, fallback = "doc")
                 val file = File(tmpDir, "${safe}_${doc.id}.pdf")
+                tempFile = file
                 documentRepository.buildPdfFileForDocumentId(doc.id, file)
                     ?: throw IllegalStateException(context.getString(R.string.vm_err_no_valid_pages))
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
@@ -109,6 +144,7 @@ class PdfToolsViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
             } catch (t: Throwable) {
+                runCatching { tempFile?.delete() }
                 Log.e(TAG, "Error cargando documento de biblioteca", t)
                 val detail = t.localizedMessage ?: t.javaClass.simpleName
                 _uiState.update {
@@ -330,5 +366,18 @@ class PdfToolsViewModel(application: Application) : AndroidViewModel(application
 
     companion object {
         private const val TAG = "GenericDocPdfTools"
+        const val PDFTOOLS_INPUTS_SUBDIR = "pdftools_inputs"
+
+        fun inputsCacheDir(cacheDir: File): File = File(cacheDir, PDFTOOLS_INPUTS_SUBDIR)
+
+        fun cleanupInputCache(cacheDir: File, keepFileNames: Set<String> = emptySet()) {
+            val dir = inputsCacheDir(cacheDir)
+            if (!dir.exists() || !dir.isDirectory) return
+            dir.listFiles()?.forEach { file ->
+                if (file.isFile && file.name !in keepFileNames) {
+                    runCatching { file.delete() }
+                }
+            }
+        }
     }
 }
